@@ -1,0 +1,52 @@
+import type { Cost, ItemId } from './items';
+import { costEntries } from './items';
+export type Station = 'workbench' | 'campfire' | 'furnace' | 'loom';
+export interface Recipe { out: ItemId; n: number; cost: Cost; at?: Station; group: 'Werkzeug' | 'Material' | 'Essen' | 'Kleidung' }
+const r = (group: Recipe['group'], out: ItemId, n: number, cost: Cost, at?: Station): Recipe => ({ group, out, n, cost, at });
+export const RECIPES: Recipe[] = [
+  r('Werkzeug', 'axe1', 1, { wood: 2, stone: 2, fiber: 2 }),
+  r('Werkzeug', 'pick1', 1, { wood: 2, stone: 3, fiber: 2 }),
+  r('Werkzeug', 'torch', 2, { wood: 1, fiber: 2 }),
+  r('Werkzeug', 'rod', 1, { wood: 3, rope: 2 }),
+  r('Werkzeug', 'axe2', 1, { plank: 2, copper: 3, rope: 1 }, 'workbench'),
+  r('Werkzeug', 'pick2', 1, { plank: 2, copper: 4, rope: 1 }, 'workbench'),
+  r('Werkzeug', 'axe3', 1, { plank: 3, iron: 3, rope: 2 }, 'workbench'),
+  r('Werkzeug', 'pick3', 1, { plank: 3, iron: 4, rope: 2 }, 'workbench'),
+  r('Material', 'rope', 1, { fiber: 3 }),
+  r('Material', 'plank', 2, { wood: 1 }, 'workbench'),
+  r('Material', 'coal', 2, { wood: 2 }, 'campfire'),
+  r('Material', 'brick', 2, { clay: 2, coal: 1 }, 'furnace'),
+  r('Material', 'copper', 1, { copper_ore: 2, coal: 1 }, 'furnace'),
+  r('Material', 'iron', 1, { iron_ore: 2, coal: 2 }, 'furnace'),
+  r('Material', 'glass', 2, { sand: 2, coal: 1 }, 'furnace'),
+  r('Material', 'cloth', 1, { fiber: 4 }, 'loom'),
+  r('Material', 'dye', 2, { berry: 2, clay: 1 }),
+  r('Material', 'dye', 4, { petal: 3 }),
+  r('Essen', 'petal_tea', 1, { petal: 3 }, 'campfire'),
+  r('Essen', 'coco_pudding', 1, { coconut: 2, berry: 2 }, 'campfire'),
+  r('Essen', 'roast_mushroom', 1, { mushroom: 2 }, 'campfire'),
+  r('Essen', 'baked_apple', 1, { apple: 2 }, 'campfire'),
+  r('Essen', 'jam', 1, { berry: 4 }, 'campfire'),
+  r('Essen', 'tea', 1, { berry: 2, fiber: 1 }, 'campfire'),
+  r('Essen', 'stew', 1, { carrot: 2, mushroom: 1 }, 'campfire'),
+  r('Essen', 'soup', 1, { pumpkin: 2, carrot: 1 }, 'campfire'),
+  r('Essen', 'grilled_fish', 1, { fillet: 1 }, 'campfire'),
+  r('Essen', 'fish_soup', 1, { fillet: 2, carrot: 1 }, 'campfire'),
+  r('Essen', 'coco_fish', 1, { fillet: 2, coconut: 1 }, 'campfire'),
+  r('Essen', 'fillet', 1, { herring: 1 }),
+  r('Essen', 'fillet', 1, { mackerel: 1 }),
+  r('Essen', 'fillet', 2, { carp: 1 }),
+  r('Essen', 'fillet', 3, { pike: 1 }),
+  r('Essen', 'fillet', 5, { tuna: 1 }),
+  r('Essen', 'fillet', 4, { moonfish: 1 }),
+  r('Essen', 'fillet', 2, { koi: 1 }),
+  r('Essen', 'fillet', 2, { emberfish: 1 }),
+  r('Essen', 'fillet', 2, { parrotfish: 1 }),
+  r('Essen', 'fillet', 2, { icetrout: 1 }),
+  r('Essen', 'fillet', 2, { gloweel: 1 }),
+  r('Kleidung', 'hat', 1, { cloth: 2, fiber: 2 }, 'loom'),
+  r('Kleidung', 'boots', 1, { cloth: 2, rope: 2 }, 'loom'),
+  r('Kleidung', 'cloak', 1, { cloth: 4, rope: 1 }, 'loom'),
+];
+/** Sichtbar, sobald man eine der Zutaten kennt. */
+export const visible = (x: Recipe, known: ReadonlySet<string>) => costEntries(x.cost).some(([id]) => known.has(id));

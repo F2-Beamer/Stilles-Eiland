@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Hauptinsel bleibt für alte Spielstände gleich 1`] = `
+[
+  "01ae438dc066f594d5d4bb8f61adfe9ebf8d17bb",
+  "0e6cb1b8b1ca305dd7e21cc6a9fe9ee5bc8d55b4",
+  "bd3f69a2f375a1f3abc12682a147016fbe372b5f",
+]
+`;

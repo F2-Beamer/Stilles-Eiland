@@ -1,0 +1,14 @@
+import { start, neu, shots } from './start.mjs';
+const { app, page, errors, shot } = await start();
+await page.waitForTimeout(1500); await shot('01-menue');
+await neu(page); await page.waitForTimeout(1500); await shot('02-start');
+console.log('Zeiger gefangen:', await page.evaluate(() => !!document.pointerLockElement), 'Fenster', page.viewportSize(), await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]));
+const go = async (name, f, arg) => { await page.evaluate(f, arg); await page.waitForTimeout(2500); await shot(name); };
+const poi = (k) => { const g = window.__game(), p = g.terrain.pois.find(q => q.kind === k), s = g.s.player; s.x = p.x + 14; s.z = p.z + 14; s.y = g.terrain.height(s.x, s.z) + 0.2; s.yaw = Math.atan2(s.x - p.x, s.z - p.z); s.pitch = 0.1; };
+await go('03-turm', poi, 'tower'); await go('04-ruine', poi, 'ruin'); await go('05-kreis', poi, 'circle'); await go('06-lager', poi, 'camp');
+await go('07-gipfel', () => { const g = window.__game(), t = g.terrain, s = g.s.player; let b = [0, 0, 0]; for (let x = -900; x < 900; x += 10) for (let z = -900; z < 900; z += 10) { const h = t.height(x, z); if (h > b[2]) b = [x, z, h]; } s.x = b[0]; s.z = b[1]; s.y = b[2] + 0.5; s.yaw = Math.PI; s.pitch = -0.15; });
+const fps = await page.evaluate(() => new Promise(r => { let n = 0; const t = performance.now(); const f = () => { n++; performance.now() - t < 3000 ? requestAnimationFrame(f) : r(n / 3); }; f(); }));
+await go('08-abend', () => { const g = window.__game(); g.s.time = 1200 * (19.3 / 24); const p = g.terrain.spawn, s = g.s.player; s.x = p.x; s.z = p.z; s.y = 2; s.yaw = Math.PI / 2; s.pitch = 0.05; });
+await go('09-nacht', () => { const g = window.__game(); g.s.time = 1200 * (23 / 24); });
+console.log('Bilder/s', fps, 'Fehler', errors, shots);
+await app.close();

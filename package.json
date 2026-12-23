@@ -1,0 +1,44 @@
+{
+  "name": "stilles-eiland",
+  "productName": "Stilles Eiland",
+  "version": "1.0.0",
+  "description": "Friedliches 3D-Crafting-Spiel: bauen und erkunden",
+  "author": "Stilles Eiland",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "test": "vitest run --testTimeout=30000",
+    "check": "tsc --noEmit",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder --win dir && node tools/exe.mjs"
+  },
+  "build": {
+    "appId": "local.stilleseiland",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "!node_modules/**"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true
+    },
+    "electronLanguages": ["de", "en-US"]
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
