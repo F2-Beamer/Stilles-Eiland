@@ -17,11 +17,11 @@ export const BIOME_NAME: Record<Biome, string> = {
 };
 
 export type PoiKind = 'ruin' | 'circle' | 'tower' | 'camp' | Landmark;
-export type Landmark = 'shrine' | 'forge' | 'wreck' | 'igloo' | 'mushhouse';
+export type Landmark = 'shrine' | 'forge' | 'wreck' | 'igloo' | 'mushhouse' | 'sunken';
 export interface Island { theme: Theme; name: string; x: number; z: number; r: number }
 export interface Poi { id: number; kind: PoiKind; name: string; x: number; y: number; z: number; yaw: number; blueprint: number }
-/** Orte der Hauptinsel und insgesamt (je zwei auf fünf Nachbarinseln). */
-export const MAIN_POIS = 20, POI_COUNT = 30;
+/** Orte der Hauptinsel, versunkene Schiffe (die letzten) und insgesamt, dazu je zwei auf fünf Nachbarinseln. */
+export const MAIN_POIS = 20, SUNK_POIS = 3, POI_COUNT = 30 + SUNK_POIS;
 export const PAD = 9;
 
 const LANDMARK: Record<Theme, [Landmark, string, number]> = {
@@ -51,6 +51,7 @@ export class Terrain {
     this.placePois();
     this.findSpawn();
     this.placeIslandPois();
+    this.placeWrecks();
   }
 
   private land(x: number, z: number): number {
@@ -153,6 +154,16 @@ export class Terrain {
       const p: Poi = { id: this.pois.length, kind, name, x, y: Math.max(3, this.height(x, z)), z, yaw: Math.floor(r() * 24) * (Math.PI / 12), blueprint: second ? -1 : LANDMARK[s.theme][2] };
       this.pois.push(p); this.level(p);
     }
+  }
+  /** Versunkene Schiffe auf offenem Meeresgrund, das erste in Schwimmweite vom Startstrand. */
+  private placeWrecks() {
+    const r = rng(this.seed ^ 0x5ea5), names = ['Gesunkene Möwe', 'Gesunkene Seerose', 'Gesunkener Nordstern'], home = Math.atan2(this.spawn.z, this.spawn.x), out: Poi[] = [];
+    for (let i = 0; i < SUNK_POIS; i++) for (let k = 0; ; k++) {
+      const a = i ? r() * Math.PI * 2 : home + (r() - 0.5) * Math.min(0.9, 0.3 + k * 0.01), d = i ? 1060 + r() * 260 : Math.min(1040, Math.hypot(this.spawn.x, this.spawn.z) + 130 + k * 4), x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (k < 3000 && ([[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].some(([b, c]) => this.height(x + b, z + c) > -12.5) || this.islands.some(s => Math.hypot(s.x - x, s.z - z) < s.r * 1.15 + 50) || out.some(p => Math.hypot(p.x - x, p.z - z) < 500))) continue;
+      out.push({ id: this.pois.length + i, kind: 'sunken', name: names[i], x, y: this.height(x, z), z, yaw: Math.floor(r() * 24) * (Math.PI / 12), blueprint: 16 + i }); break;
+    }
+    this.pois.push(...out);
   }
   private level(p: Poi) {
     {

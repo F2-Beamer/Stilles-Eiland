@@ -23,6 +23,7 @@ kbd { font: 600 12px/1 "Segoe UI", sans-serif; background: rgba(18, 44, 44, .85)
 .cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .45); } .cross.hit { animation: hit .2s; } @keyframes hit { 40% { transform: scale(2.1); } }
 .prompt { position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); font-weight: 600; white-space: nowrap; }
 .dmg { position: absolute; left: 50%; top: calc(50% + 56px); width: 120px; height: 6px; margin-left: -60px; border-radius: 3px; background: rgba(0, 0, 0, .45); overflow: hidden; opacity: 0; } .dmg i { display: block; height: 100%; background: var(--lamp); }
+.need.air i { background: #8fd6e8; }
 .needs { position: absolute; left: 24px; bottom: 24px; width: 200px; display: grid; gap: 8px; } .need { display: grid; grid-template-columns: 74px 1fr; align-items: center; font-size: 13px; } .need div { height: 9px; border-radius: 5px; background: rgba(0, 0, 0, .42); overflow: hidden; } .need i { display: block; height: 100%; border-radius: 5px; background: var(--leaf); transition: width .4s; } .need.warm i { background: var(--lamp); } .need.low label { color: var(--clay); font-weight: 600; } .need.low i { background: var(--clay); }
 .hotbar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 6px; } .hotbar.dim { opacity: 0; }
 .cell { position: relative; width: 58px; height: 58px; border-radius: 7px; background: rgba(18, 44, 44, .62); border: 2px solid var(--line); } .cell.on { border-color: var(--lamp); }
@@ -55,6 +56,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } legend {
 #menu { position: fixed; inset: 0; z-index: 3; } #menu section { width: 430px; } #menu.title { background: linear-gradient(90deg, rgba(12, 32, 33, .88) 0, rgba(12, 32, 33, .8) 22%, rgba(12, 32, 33, .45) 38%, rgba(12, 32, 33, .12) 52%, transparent 62%); display: flex; align-items: center; padding-left: clamp(32px, 7vw, 120px); }
 h1 { font-size: 58px; letter-spacing: -.02em; } .sub { font-size: 18px; margin: 8px 0 30px; } #menu form { margin-top: 24px; } .notice { background: var(--lamp); color: #2a1e08; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; }
 .slots { display: grid; gap: 8px; } .slot { display: flex; gap: 6px; } .go { flex: 1; text-align: left; padding: 12px 16px; background: rgba(18, 44, 44, .8); } .go b { display: block; font-size: 17px; } .go span { color: var(--soft); font-size: 14px; } .del { font-size: 13px; background: transparent; } .del.sure { background: #b3402c; }
+.machine h3 { margin: 18px 0 8px; } .machine .state { margin: 0; color: #f2b54a; }
 .row { display: flex; gap: 8px; margin-top: 18px; }
 #menu.load { background: var(--ink); display: grid; place-items: center; } .bar { height: 8px; border-radius: 4px; background: rgba(0, 0, 0, .35); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--lamp); }
 #fade { position: fixed; inset: 0; background: #060d14; opacity: 0; pointer-events: none; transition: opacity .8s; z-index: 5; } #fade.on { opacity: 1; }

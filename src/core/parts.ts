@@ -118,6 +118,46 @@ export function pieceModel(type: PieceType, m: Mat, open = false): Model {
       return { parts: [shell, B(0, 0.05, 0, 2, 0.1, 0.2, beamCol(m)), B(0.95, 0.6, 0, 0.1, 1.2, 0.2, beamCol(m)), B(0, 0.58, 0, HYP, 0.1, 0.2, beamCol(m), { r: [0, 0, ANG] })],
         boxes: [[-0.6, 0.12, 0, 0.8, 0.25, 0.2], [0.1, 0.35, 0, 0.6, 0.7, 0.2], [0.7, 0.55, 0, 0.6, 1.1, 0.2]] };
     }
+    case 'timber': {
+      // Holz bekommt helles Flechtwerk zwischen den Balken, sonst sähe man das Fachwerk nicht.
+      const fill = m === 'wood' ? [B(0, H / 2, 0, 1.9, H - 0.1, 0.1, 0xdcc79a)] : panel(m, -0.95, 0.05, 1.9, H - 0.1, 0.12);
+      const bar = (x: number, y: number, w: number, h: number, a = 0) => B(x, y, 0, w, h, 0.21, COL.beam, a ? { r: [0, 0, a] } : {});
+      return { parts: [...fill, bar(0, 0.07, 2, 0.14), bar(0, H - 0.07, 2, 0.14), bar(-0.93, H / 2, 0.14, H), bar(0.93, H / 2, 0.14, H), bar(0, 1.28, 2, 0.12), bar(0, 1.9, 0.12, 1.15), bar(-0.47, 0.67, 0.1, 1.42, -0.68), bar(0.47, 0.67, 0.1, 1.42, 0.68)], boxes: [[0, H / 2, 0, 2, H, 0.2]] };
+    }
+    case 'doubledoor': {
+      const leaf = [-1, 1].flatMap(s => { const ps = [0.1, 0.3, 0.5, 0.7]; return [...ps.map((x, i) => open ? B(s * 0.78, 1.05, x + 0.06, 0.07, 2.06, 0.19, WOODS[i % 3]) : B(s * x, 1.05, 0, 0.19, 2.06, 0.07, WOODS[i % 3])),
+        ...[0.45, 1.65].map(y => open ? B(s * 0.78, y, 0.46, 0.1, 0.09, 0.78, COL.iron) : B(s * 0.4, y, 0, 0.78, 0.09, 0.1, COL.iron)), open ? B(s * 0.78, 1.05, 0.76, 0.18, 0.14, 0.05, COL.iron) : B(s * 0.08, 1.05, 0, 0.05, 0.14, 0.18, COL.iron)]; });
+      return { parts: [...panel(m, -1, 0, 0.18, H), ...panel(m, 0.82, 0, 0.18, H), ...panel(m, -0.82, 2.12, 1.64, 0.38), ...frame(m, H), B(-0.85, 1.06, 0, 0.08, 2.12, 0.25, beamCol(m)), B(0.85, 1.06, 0, 0.08, 2.12, 0.25, beamCol(m)), B(0, 2.13, 0, 1.76, 0.08, 0.25, beamCol(m)), ...leaf],
+        boxes: [[-0.91, H / 2, 0, 0.18, H, 0.2], [0.91, H / 2, 0, 0.18, H, 0.2], [0, 2.32, 0, 1.64, 0.36, 0.2], ...(open ? [] : [[0, 1.05, 0, 1.64, 2.1, 0.12] as LBox])] };
+    }
+    case 'gate': {
+      // u: Lage längs des Flügels, off: Abstand von seiner Ebene, a: Schräge. Offen hängt er links im rechten Winkel.
+      const w = (u: number, y: number, off: number, l: number, h: number, th: number, c: number, a = 0) => open ? B(-0.77 + off, y, 0.77 + u, th, h, l, c, a ? { r: [-a, 0, 0] } : {}) : B(u, y, off, l, h, th, c, a ? { r: [0, 0, a] } : {});
+      const wing = [...[-0.6, -0.3, 0, 0.3, 0.6].map((x, i) => w(x, 0.52, 0, 0.13, 0.78 + (2 - Math.abs(i - 2)) * 0.07, 0.05, WOODS[i % 3])), w(0, 0.32, 0.04, 1.5, 0.09, 0.05, COL.beam), w(0, 0.72, 0.04, 1.5, 0.09, 0.05, COL.beam), w(0, 0.52, 0.04, 1.36, 0.08, 0.04, COL.beam, 0.29)];
+      return { parts: [...[-0.9, 0.9].flatMap(x => [B(x, 0.6, 0, 0.2, 1.2, 0.2, rock ? S[0] : COL.beam), B(x, 1.22, 0, 0.28, 0.08, 0.28, rock ? S[2] : COL.wood3)]), ...wing], boxes: [[-0.9, 0.6, 0, 0.2, 1.2, 0.2], [0.9, 0.6, 0, 0.2, 1.2, 0.2], ...(open ? [] : [[0, 0.5, 0, 1.6, 1, 0.12] as LBox])] };
+    }
+    case 'shutters': {
+      const w = pieceModel('window', m), c = [0x5f8a86, 0x567e7a], slats = (x: number, z: number, wide: number) => [B(x, 1.42, z, wide, 1.06, 0.05, c[0]), ...[1.02, 1.18, 1.34, 1.5, 1.66, 1.82].map(y => B(x, y, z + 0.035, wide - 0.08, 0.05, 0.03, c[1]))];
+      // Offen liegen die Läden außen an der Wand, geschlossen vor dem Glas.
+      return { parts: [...w.parts, ...(open ? [...slats(-0.245, 0.16, 0.48), ...slats(0.245, 0.16, 0.48)] : [...slats(-0.76, 0.16, 0.44), ...slats(0.76, 0.16, 0.44)])], boxes: w.boxes };
+    }
+    case 'gablewindow': {
+      const g = pieceModel('gable', m); return { parts: [...g.parts, { ...C(0.42, 0.46, 0, 0.46, 0.2, COL.glass, { r: [PI / 2, 0, 0], n: 18 }), c: 0x9fd0dc }, ...Array.from({ length: 10 }, (_, i) => { const w = (i / 10) * PI * 2; return B(0.42 + Math.cos(w) * 0.25, 0.46 + Math.sin(w) * 0.25, 0, 0.07, 0.18, 0.25, COL.beam, { r: [0, 0, w] }); }), B(0.42, 0.46, 0, 0.04, 0.48, 0.22, COL.beam), B(0.42, 0.46, 0, 0.48, 0.04, 0.22, COL.beam)], boxes: g.boxes };
+    }
+    case 'roofwindow': {
+      // Die Schindeln bleiben rund um eine Öffnung von 0,9 m stehen.
+      const boxes = pieceModel('roof', m).boxes, parts: Part[] = [], at = (x: number, u: number, up: number, w: number, h: number, l: number, c: number, o: Opt = {}) => B(x, 0.625 + u * Math.sin(ANG) + up * Math.cos(ANG), -u * Math.cos(ANG) + up * Math.sin(ANG), w, h, l, c, { r: [ANG, 0, 0], ...o });
+      for (const x of [-0.73, 0.73]) { parts.push(at(x, 0, -0.06, 0.54, 0.08, HYP, COL.beam)); for (let i = 0; i < 5; i++) parts.push(at(x, ((i + 0.5) / 5 - 0.5) * HYP, 0.02, 0.55, 0.06, HYP / 5 + 0.09, tile[i % 2])); }
+      for (const [u, l, k] of [[-0.89, 0.58, 0], [0.89, 0.58, 1]]) parts.push(at(0, u, -0.06, 0.94, 0.08, l, COL.beam), at(0, u, 0.02, 0.94, 0.06, l, tile[k]));
+      parts.push(at(-0.46, 0, 0.04, 0.09, 0.2, 1.3, COL.beam), at(0.46, 0, 0.04, 0.09, 0.2, 1.3, COL.beam), at(0, -0.61, 0.04, 1, 0.2, 0.09, COL.beam), at(0, 0.61, 0.04, 1, 0.2, 0.09, COL.beam), at(0, 0, 0.08, 0.05, 0.05, 1.2, COL.beam), at(0, 0, 0.05, 0.86, 0.04, 1.16, COL.glass, { m: 'glass' }));
+      return { parts, boxes };
+    }
+    case 'chimney': {
+      // Reicht unter den Ansatzpunkt, damit am schrägen Dach keine Lücke bleibt.
+      const parts: Part[] = []; for (let i = 0; i < 9; i++) for (const [x, z] of i % 2 ? [[-0.15, 0], [0.15, 0]] : [[0, -0.15], [0, 0.15]]) parts.push(B(x, -0.72 + i * 0.3, z, i % 2 ? 0.29 : 0.6, 0.29, i % 2 ? 0.6 : 0.29, S[(i + (x > 0 || z > 0 ? 1 : 0)) % 3]));
+      parts.push(B(0, 1.9, 0, 0.78, 0.14, 0.78, S[1]), C(0, 2.12, 0, 0.32, 0.36, 0xb5623f, { n: 10, t: 0.85 }), C(0, 2.3, 0, 0.2, 0.03, 0x2b2420, { n: 10 })); return { parts, boxes: [[0, 0.6, 0, 0.6, 2.6, 0.6]] };
+    }
+    case 'beam': return { parts: [B(0, -0.15, 0, 2.3, 0.26, 0.24, rock ? S[0] : COL.beam), ...(rock ? [-0.66, 0, 0.66].map((x, i) => B(x, -0.15, 0, 0.64, 0.28, 0.27, S[i])) : [B(0, -0.01, 0, 2.3, 0.05, 0.16, COL.wood2)])], boxes: [[0, -0.15, 0, 2.1, 0.26, 0.24]] };
     case 'post': return { parts: [B(0, H / 2, 0, 0.24, H, 0.24, rock ? S[0] : COL.beam), B(0, 0.08, 0, 0.34, 0.16, 0.34, beamCol(m)), B(0, H - 0.08, 0, 0.34, 0.16, 0.34, beamCol(m))], boxes: [[0, H / 2, 0, 0.24, H, 0.24]] };
     case 'fence': return { parts: rock ? [...panel(m, -1, 0, 2, 0.8, 0.26), B(0, 0.84, 0, 2, 0.1, 0.36, S[2])]
       : [-0.9, 0, 0.9].map(x => B(x, 0.5, 0, 0.13, 1, 0.13, COL.beam)).concat([B(0, 0.8, 0.03, 2, 0.12, 0.07, COL.wood), B(0, 0.42, 0.03, 2, 0.12, 0.07, COL.wood2)]), boxes: [[0, 0.5, 0, 2, 1, 0.2]] };
@@ -171,7 +211,22 @@ export function paintProp(type: PropType, parts: Part[], hex: number): Part[] {
   if (main === undefined) return paint(parts, hex);
   const hit = parts.map(q => ok(q) && (only ? q.c === only : close(q.c, main))), done = paint(parts.filter((_, i) => hit[i]), hex); let k = 0; return parts.map((q, i) => (hit[i] ? done[k++] : q));
 }
-export const MILL_HUB: [number, number, number] = [0, 6.9, 2.35];
+const spin = (n: number, f: (a: number, i: number) => Part[]) => Array.from({ length: n }, (_, i) => f((i / n) * PI * 2, i)).flat();
+/** Rad um die x-Achse, Mitte auf der Welle. */
+function wheelParts(): Part[] {
+  const p: Part[] = [C(0, 0, 0, 0.24, 1.9, COL.beam, { n: 8, r: [0, 0, PI / 2] }), C(0, 0, 0, 0.44, 0.9, COL.dark, { n: 10, r: [0, 0, PI / 2] })];
+  for (const x of [-0.42, 0.42]) p.push(...spin(6, a => [B(x, Math.cos(a) * 0.68, Math.sin(a) * 0.68, 0.08, 1.36, 0.1, COL.beam, { r: [a, 0, 0] })]), ...spin(12, (a, i) => [B(x, Math.cos(a) * 1.36, Math.sin(a) * 1.36, 0.1, 0.16, 0.76, WOODS[i % 3], { r: [a, 0, 0] })]));
+  return [...p, ...spin(12, (a, i) => [B(0, Math.cos(a + 0.26) * 1.36, Math.sin(a + 0.26) * 1.36, 0.8, 0.36, 0.06, WOODS[(i + 1) % 3], { r: [a + 0.26, 0, 0] })])];
+}
+const sawBlade = (): Part[] => [C(0, 0, 0, 0.86, 0.03, COL.iron, { n: 24, r: [PI / 2, 0, 0] }), C(0, 0, 0, 0.2, 0.1, COL.dark, { n: 8, r: [PI / 2, 0, 0] }), ...spin(16, a => [B(Math.cos(a) * 0.43, Math.sin(a) * 0.43, 0, 0.09, 0.09, 0.035, 0xc3cad0, { r: [0, 0, a + 0.5] })])];
+const sprayHead = (): Part[] => [C(0, 0, 0, 0.16, 0.14, 0xb98a3e, { n: 8 }), ...[1, -1].flatMap(s => [C(s * 0.22, 0.03, 0, 0.05, 0.4, 0xb98a3e, { n: 6, r: [0, 0, PI / 2 + s * 0.15] }), ...Array.from({ length: 9 }, (_, i) => { const t = (i + 1) / 9; return O(s * (0.4 + t * 2.4), 0.08 + t * 1.5 - t * t * 2.4, s * t * t * 0.7, 0.07 + t * 0.05, 0.07 + t * 0.05, 0xd8f2fa, { n: 0, m: 'glass' }); })])];
+const reel2 = (): Part[] => [C(0, 0, 0, 0.36, 1.3, 0xf1e9d2, { n: 12, r: [0, 0, PI / 2] }), ...[-0.66, 0.66].flatMap(x => [C(x, 0, 0, 0.56, 0.06, COL.beam, { n: 12, r: [0, 0, PI / 2] }), B(x * 1.05, 0.2, 0, 0.05, 0.1, 0.1, COL.gold)]), B(0, 0.18, 0, 1.2, 0.02, 0.1, 0x7d9bb0)];
+const rakes = (): Part[] => [C(0, 0, 0, 0.18, 0.12, 0xb98a3e, { n: 8 }), ...[0, PI].flatMap(a => { const c = Math.cos(a); return [B(c * 0.42, 0, 0, 0.8, 0.06, 0.06, COL.beam), B(c * 0.8, -0.2, 0, 0.05, 0.4, 0.05, COL.beam), ...[-0.12, 0, 0.12].map(z => B(c * 0.8, -0.42, z, 0.04, 0.16, 0.03, COL.iron)), B(c * 0.8, -0.34, 0, 0.06, 0.05, 0.32, COL.wood)]; })];
+/** Teile, die sich drehen: Lage der Achse, Drehachse und Tempo. idle: dreht sich auch ohne Arbeit. */
+export const MOVING: Partial<Record<PropType, { parts: () => Part[]; hub: [number, number, number]; axis: 'x' | 'y' | 'z'; speed: number; idle?: boolean }>> = {
+  windmill: { parts: () => millSails(), hub: [0, 6.9, 2.35], axis: 'z', speed: -0.55, idle: true }, waterwheel: { parts: wheelParts, hub: [0, 1, 0], axis: 'x', speed: 0.8, idle: true },
+  sawmill: { parts: sawBlade, hub: [0.25, 0.92, 0], axis: 'z', speed: -14 }, sprinkler: { parts: sprayHead, hub: [0, 1.22, 0], axis: 'y', speed: 1.6 }, autoloom: { parts: reel2, hub: [0, 0.95, 0.42], axis: 'x', speed: 2.2 }, collector: { parts: rakes, hub: [0, 1.45, 0], axis: 'y', speed: 0.9 },
+};
 export function millSails(): Part[] {
   const q: Part[] = [C(0, 0, 0, 0.5, 0.3, COL.beam, { n: 8, r: [PI / 2, 0, 0] })];
   for (let i = 0; i < 4; i++) { const a = (i * PI) / 2, c = Math.cos(a), n = Math.sin(a); q.push(B(-n * 2, c * 2, 0, 0.13, 4, 0.1, COL.beam, { r: [0, 0, a] }), B(-n * 2.3 + c * 0.42, c * 2.3 + n * 0.42, 0.02, 0.75, 3.1, 0.04, 0xf4ecd8, { r: [0, 0, a] }), B(-n * 2.3 + c * 0.78, c * 2.3 + n * 0.78, 0.02, 0.07, 3.1, 0.07, COL.wood, { r: [0, 0, a] })); }
@@ -242,6 +297,24 @@ export function propModel(type: PropType): Model {
     case 'fountain': return { parts: [...Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * PI * 2; return B(Math.cos(a) * 1.32, 0.28, Math.sin(a) * 1.32, 0.26, 0.56, 0.74, STONES[i % 3], { r: [0, -a, 0] }); }), C(0, 0.38, 0, 2.4, 0.08, 0x5fb4c4, { n: 12 }), C(0, 0.8, 0, 0.4, 1.1, COL.stone3, { n: 8, t: 0.7 }), C(0, 1.38, 0, 0.7, 0.2, COL.stone, { n: 10, t: 1.7 }), C(0, 1.49, 0, 1.0, 0.04, 0x7cc8d4, { n: 10 }), C(0, 1.72, 0, 0.18, 0.5, COL.stone3, { n: 6 }), { ...C(0, 2.02, 0, 0.1, 0.45, 0xd8f4f8, { n: 6, t: 0.3 }), m: 'glass' }, ...Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * PI * 2; return { ...C(Math.cos(a) * 0.68, 0.95, Math.sin(a) * 0.68, 0.08, 1.05, 0xd8f4f8, { n: 5, r: [Math.sin(a) * 0.16, 0, -Math.cos(a) * 0.16] }), m: 'glass' as const }; })], boxes: [[0, 0.3, 0, 2.6, 0.6, 2.6], [0, 1, 0, 0.7, 2, 0.7]] };
     case 'icesculpture': return { parts: [C(0, 0.18, 0, 1.1, 0.36, COL.stone2, { n: 8 }), { s: 'gem', p: [0, 1.25, 0], d: [0.55, 1.9, 0.55], c: 0xbfeaf5, m: 'glow' }, ...[[0.36, 0.9, 0.12, -0.35], [-0.36, 0.85, 0.05, 0.38], [0.05, 0.75, 0.36, 0.1], [-0.05, 0.8, -0.35, -0.1]].map(([x, y, z, a]) => ({ s: 'gem', p: [x, y, z], d: [0.3, 1.0, 0.3], c: 0x9fdcee, r: [z * 0.9, 0, a], m: 'glow' }) as Part)], boxes: one(0.9, 2, 0.9) };
     case 'shroomlamp': return { parts: [C(0, 0.12, 0, 0.42, 0.24, 0xb5623f, { n: 8, t: 1.25 }), ...[[0, 0, 1], [0.15, 0.09, 0.65], [-0.14, 0.06, 0.55]].flatMap(([x, z, k]) => [C(x, 0.24 + 0.3 * k, z, 0.1 * k, 0.6 * k, 0xe8f3ee, { n: 6 }), { ...C(x, 0.28 + 0.62 * k, z, 0.5 * k, 0.24 * k, 0x7ff0d8, { n: 9, t: 0.3 }), m: 'glow' as const }])], boxes: one(0.4, 0.9, 0.4) };
+    case 'net': {
+      const p: Part[] = [...[-1.6, 1.6].flatMap(x => [C(x, -2.6, 0, 0.14, 7.4, COL.beam, { n: 7 }), C(x, 1.02, 0, 0.2, 0.08, 0xb79a61, { n: 8 }), C(x, 0.9, 0, 0.19, 0.06, 0xc9ad74, { n: 8 })])], sag = (x: number) => 0.62 + 0.24 * (x / 1.6) ** 2;
+      for (let i = 0; i <= 16; i++) { const x = -1.6 + i * 0.2; if (i < 16) { const y = sag(x + 0.1), a = Math.atan2(sag(x + 0.2) - sag(x), 0.2); p.push(B(x + 0.1, y, 0, 0.22, 0.05, 0.05, 0xb79a61, { r: [0, 0, a] })); } if (i % 16) p.push(B(x, (sag(x) - 1.5) / 2, 0, 0.018, sag(x) + 1.5, 0.018, 0xe3d6b4)); }
+      for (let y = 0.45; y > -1.5; y -= 0.2) p.push(B(0, y, 0, 3.2, 0.018, 0.018, 0xe3d6b4)); for (let i = 0; i < 7; i++) p.push(O(-1.35 + i * 0.45, 0.03, 0.09, 0.2, 0.17, i % 2 ? 0xf2e6cc : 0xd9694a, { n: 1 }));
+      return { parts: p, boxes: [[-1.6, -0.6, 0, 0.16, 3.4, 0.16], [1.6, -0.6, 0, 0.16, 3.4, 0.16], [0, 0, 0, 3.1, 1.3, 0.14]] };
+    }
+    case 'waterwheel': return { parts: [...[-0.86, 0.86].flatMap(x => [...[-1, 1].map(s => B(x, -1.95, s * 0.62, 0.16, 6.1, 0.18, COL.beam, { r: [-s * 0.2, 0, 0] })), B(x, 1, 0, 0.2, 0.34, 0.5, COL.wood), B(x, -0.1, 0, 0.12, 0.12, 1.9, COL.beam)]), C(1.02, 1, 0, 0.6, 0.1, 0xb98a3e, { n: 14, r: [0, 0, PI / 2] })], boxes: [[0, 0.9, 0, 1.9, 2.9, 2.6]] };
+    case 'sawmill': return { parts: [...legs(2.1, 0.8, 0.72, COL.beam, 0.14), B(0, 0.78, -0.3, 2.4, 0.12, 0.44, COL.wood), B(0, 0.78, 0.3, 2.4, 0.12, 0.44, COL.wood3), B(0, 0.3, 0, 2, 0.08, 0.6, COL.wood2), C(-0.62, 0.99, 0, 0.32, 1.1, COL.bark, { n: 9, r: [0, 0, PI / 2] }), C(-0.62, 0.99, 0, 0.27, 1.12, 0xd2a469, { n: 9, r: [0, 0, PI / 2] }),
+      ...[0, 1, 2].map(i => B(0.92, 0.88 + i * 0.07, 0.22 - i * 0.02, 0.52, 0.055, 0.34, WOODS[i])), C(0.25, 0.42, 0.5, 0.5, 0.08, 0xb98a3e, { n: 14, r: [PI / 2, 0, 0] }), C(-0.2, 0.36, 0.5, 0.34, 0.08, COL.iron, { n: 12, r: [PI / 2, 0, 0] }), ...[-0.5, 0.5].map(z => B(0.25, 1.1, z * 0.9, 0.1, 0.7, 0.1, COL.beam)), B(0.25, 1.46, 0, 0.14, 0.1, 1.05, COL.beam), C(0.4, 0.05, -0.15, 0.7, 0.1, 0xe0bd84, { n: 9, t: 0.4 })], boxes: one(2.4, 0.86, 1.05) };
+    case 'autofurnace': return { parts: [...propModel('furnace').parts.map(q => ({ ...q, p: [q.p[0] + 0.3, q.p[1], q.p[2]] as Part['p'] })), C(0.3, 2, 0, 0.42, 0.5, COL.dark, { n: 10 }), B(-0.62, 1.55, 0, 0.62, 0.5, 0.7, COL.wood), B(-0.62, 1.82, 0, 0.7, 0.08, 0.78, COL.beam), B(-0.3, 1.24, 0, 0.62, 0.1, 0.4, COL.iron, { r: [0, 0, -0.55] }), ...[-0.28, 0.28].flatMap(z => [-0.84, -0.42].map(x => B(x, 0.65, z, 0.1, 1.3, 0.1, COL.beam))),
+      R(-0.7, 1.86, 0.1, 0.26, 0.2, 0xe0823f), R(-0.52, 1.86, -0.12, 0.24, 0.2, 0x3b3838), C(-0.62, 0.95, 0.4, 0.5, 0.08, 0xb98a3e, { n: 14, r: [PI / 2, 0, 0] }), C(-0.62, 0.95, 0.42, 0.14, 0.12, COL.dark, { n: 8, r: [PI / 2, 0, 0] })], boxes: [[0.3, 0.9, 0, 1.2, 1.8, 1.2], [-0.6, 0.95, 0, 0.6, 1.9, 0.75]] };
+    case 'sprinkler': return { parts: [C(0, 0.05, 0, 0.62, 0.1, COL.stone2, { n: 9 }), C(0, 0.2, 0, 0.36, 0.24, 0xb98a3e, { n: 10, t: 0.7 }), C(0, 0.68, 0, 0.11, 1, COL.copper, { n: 8 }), C(0, 0.95, 0, 0.2, 0.07, 0xb98a3e, { n: 8 }), C(0.2, 0.55, 0, 0.05, 0.32, COL.copper, { n: 6, r: [0, 0, PI / 2] }), C(0.36, 0.55, 0, 0.2, 0.04, COL.red, { n: 8, r: [0, 0, PI / 2] })], boxes: one(0.4, 1.2, 0.4) };
+    case 'collector': return { parts: [...spin(14, (a, i) => [B(Math.cos(a) * 0.52, 0.42, Math.sin(a) * 0.52, 0.06, 0.8, 0.25, i % 2 ? 0xc9a75c : 0xb8954c, { r: [0, -a, 0] })]), ...[0.12, 0.45, 0.8].map(y => C(0, y, 0, 1.16, 0.08, COL.wood2, { n: 14 })), C(0, 0.72, 0, 0.98, 0.06, 0x6a4a35, { n: 12 }), C(0, 0.95, 0, 0.1, 1, COL.beam, { n: 7 }), C(0.2, 0.82, 0.15, 0.09, 0.6, COL.bark, { n: 5, r: [PI / 2, 0.5, 0] }), O(-0.22, 0.82, 0.1, 0.22, 0.22, COL.red, { n: 1 }), O(-0.1, 0.82, -0.24, 0.26, 0.26, 0x7a5638, { n: 1 })], boxes: one(1.1, 0.95, 1.1) };
+    case 'autoloom': return { parts: [...[-0.78, 0.78].flatMap(x => [B(x, 0.9, -0.2, 0.12, 1.8, 0.12, COL.beam), B(x, 0.06, 0.05, 0.14, 0.12, 1.05, COL.beam), B(x, 0.5, 0.42, 0.12, 0.95, 0.12, COL.beam)]), B(0, 1.72, -0.2, 1.66, 0.14, 0.14, COL.wood), B(0, 0.5, -0.2, 1.66, 0.12, 0.12, COL.wood), B(0, 1.12, -0.2, 1.24, 1.12, 0.04, 0xeee3c8), ...[0.8, 1.0, 1.2].map(y => B(0, y, -0.17, 1.24, 0.07, 0.03, 0x7d9bb0)), B(0, 1.4, 0.1, 1.24, 0.02, 0.62, 0xf1e9d2, { r: [0.75, 0, 0] }),
+      C(0.92, 0.95, 0.42, 0.5, 0.08, 0xb98a3e, { n: 14, r: [0, 0, PI / 2] }), C(0.92, 1.36, 0.1, 0.34, 0.08, COL.iron, { n: 12, r: [0, 0, PI / 2] })], boxes: one(1.7, 1.8, 1) };
+    case 'corallamp': return { parts: [C(0, 0.05, 0, 0.44, 0.1, 0xe3cf98, { n: 10, t: 0.8 }), ...[[0, 0, 0.62, 0], [0.09, 0.04, 0.48, -0.45], [-0.1, 0.02, 0.52, 0.42], [0.02, -0.1, 0.4, -0.15]].flatMap(([x, z, h, a], i) => [C(x - Math.sin(a) * h * 0.4, 0.1 + h * 0.45, z, 0.09, h, [0xe8705c, 0xf08c74][i % 2], { n: 7, t: 0.6, r: [z * 2, 0, a] }), { ...O(x - Math.sin(a) * h * 0.85, 0.12 + h * 0.9, z, 0.15, 0.15, 0xffd0b8, { n: 1 }), m: 'glow' as const }])], boxes: [] };
+    case 'shipbell': return { parts: [...[-0.38, 0.38].flatMap(x => [B(x, 0.9, 0, 0.1, 1.8, 0.1, COL.beam), B(x, 0.05, 0, 0.14, 0.1, 0.5, COL.beam)]), B(0, 1.8, 0, 0.96, 0.12, 0.14, COL.wood), C(0, 1.42, 0, 0.42, 0.42, 0xc9963f, { n: 14, t: 0.55 }), C(0, 1.21, 0, 0.5, 0.07, 0xb98a3e, { n: 14, t: 0.88 }), C(0, 1.68, 0, 0.09, 0.14, 0xb98a3e, { n: 8 }), O(0, 1.16, 0, 0.12, 0.12, COL.dark), C(0, 1, 0, 0.025, 0.3, COL.cloth, { n: 4 })], boxes: [[0, 0.95, 0, 0.9, 1.9, 0.3]] };
+    case 'anchor': return { parts: [C(0, 0.1, 0, 0.9, 0.2, COL.stone2, { n: 8, t: 0.85 }), C(0, 0.88, 0, 0.12, 1.2, 0x9a7a45, { n: 8 }), B(0, 1.24, 0, 0.72, 0.09, 0.09, 0x9a7a45), ...spin(10, a => [C(Math.cos(a) * 0.13, 1.56 + Math.sin(a) * 0.13, 0, 0.05, 0.1, 0x9a7a45, { n: 5, r: [0, 0, a] })]), ...[-1, 1].flatMap(s => [B(s * 0.24, 0.34, 0, 0.52, 0.12, 0.11, 0x9a7a45, { r: [0, 0, s * 0.25] }), B(s * 0.54, 0.56, 0, 0.11, 0.4, 0.1, 0x9a7a45, { r: [0, 0, -s * 0.2] }), B(s * 0.54, 0.76, 0, 0.26, 0.09, 0.14, 0x9a7a45, { r: [0, 0, -s * 0.6] })]), ...[0.62, 0.7, 0.78].map(y => C(0, y, 0, 0.2, 0.06, 0xc9ad74, { n: 8, r: [0, 0, 0.12] }))], boxes: one(0.9, 1.5, 0.4) };
     case 'lighthouse': return { parts: lighthouse(), boxes: [[0, 0.5, 0, 5.4, 1, 5.4], [0, 8, 0, 3.9, 15, 3.9]] };
   }
 }
@@ -253,7 +326,7 @@ export function deer(c: number, belly: number): Part[] {
 }
 
 /** Lage der Truhe in jedem Ort (x, y, z). */
-export const POI_CHEST: Record<PoiKind, [number, number, number]> = { ruin: [0, 0.2, -3.2], circle: [0, 0.5, 0], tower: [0.4, 9.9, 0.2], camp: [-2.6, 0, 0.6], shrine: [0, 0.5, -3.2], forge: [2.6, 0.2, -1.6], wreck: [0.4, 0.9, 1.4], igloo: [0, 0.1, -1.7], mushhouse: [1.2, 0.2, -1.2] };
+export const POI_CHEST: Record<PoiKind, [number, number, number]> = { ruin: [0, 0.2, -3.2], circle: [0, 0.5, 0], tower: [0.4, 9.9, 0.2], camp: [-2.6, 0, 0.6], shrine: [0, 0.5, -3.2], forge: [2.6, 0.2, -1.6], wreck: [0.4, 0.9, 1.4], sunken: [0.3, 1.05, 2.1], igloo: [0, 0.1, -1.7], mushhouse: [1.2, 0.2, -1.2] };
 
 export function poiModel(kind: PoiKind, id: number): Model {
   const parts: Part[] = [], boxes: LBox[] = [], r = rng(id * 7919 + 13);
@@ -294,6 +367,15 @@ export function poiModel(kind: PoiKind, id: number): Model {
     const T = (a: number) => 0.16 * a; for (let i = 0; i < 9; i++) { const z = -5 + i * 1.25, w = 2.1 * Math.sin(PI * (0.18 + i * 0.075)) + 0.3, broken = i === 5 || i === 7; for (const q of [-1, 1]) if (!(broken && q > 0)) { parts.push(B(q * w, 1.1 + T(q) * 2, z, 0.18, 2.6, 0.2, COL.beam, { r: [0, 0, -q * 0.32] })); for (let k = 0; k < 4; k++) if ((i * 3 + k * 5 + (q > 0 ? 2 : 0)) % 7) parts.push(B(q * (w - 0.3 + k * 0.17), 0.3 + k * 0.52, z + 0.6, 0.1, 0.46, 1.28, WOODS[(i + k) % 3], { r: [0, 0, -q * 0.3] })); boxes.push([q * w, 1.1, z + 0.3, 0.6, 2.2, 1.3]); } }
     solid(0, 0.35, 0.8, 3.2, 1.1, 5, COL.wood2); solid(0, 0.12, -3.2, 2, 0.3, 3, COL.wood); solid(0, 0.35, -1.95, 1.6, 0.5, 0.5, COL.wood3); parts.push(C(-0.3, 3.4, -0.6, 0.3, 6.6, COL.beam, { n: 7, r: [0, 0, 0.22] }), C(-0.9, 4.6, -0.6, 0.16, 3.6, COL.beam, { n: 6, r: [0.2, 0, 1.3] }), B(-1.2, 3.7, -0.55, 2.4, 1.7, 0.04, 0xe9dfc4, { r: [0.1, 0, -0.15] })); boxes.push([0, 2, -0.6, 0.35, 3, 0.35]);
     parts.push(C(3.6, 0.4, 2.5, 0.65, 0.9, COL.wood2, { n: 9, r: [0, 0, 1.45] }), B(-3.8, 0.3, 1, 0.8, 0.7, 0.8, COL.wood, { r: [0.2, 0.4, 0.15] }));
+  } else if (kind === 'sunken') {
+    // Rumpf mit Schlagseite auf dem Meeresgrund. Der Mast ragt aus dem Wasser und verrät die Stelle.
+    const hull = [0x5d5140, 0x6b5d47, 0x4f5a48];
+    for (let i = 0; i < 11; i++) { const z = -6 + i * 1.2, w = 2.5 * Math.sin(PI * (0.14 + i * 0.075)) + 0.35, gap = i === 4 || i === 5; for (const q of [-1, 1]) { parts.push(B(q * w, 1.2, z, 0.2, 2.9, 0.24, 0x4a3c2c, { r: [0, 0, -q * 0.3] })); for (let k = 0; k < 5; k++) if (!(gap && q > 0 && k > 0) && r() > 0.12) parts.push(B(q * (w - 0.3 + k * 0.17), 0.25 + k * 0.52, z, 0.13, 0.48, 1.24, hull[Math.floor(r() * 3)], { r: [0, 0, -q * 0.3] })); } if (i % 2) for (const q of [-1, 1]) if (!(gap && q > 0)) boxes.push([q * (w + 0.1), 1.2, z, 0.4, 2.4, 2.4]); }
+    solid(0, 0.5, 2.1, 3.4, 1.1, 4.2, 0x6b5d47); solid(0, 0.3, -2.6, 2.8, 0.5, 4.6, 0x5d5140); parts.push(B(0, 1.7, 6.2, 2, 2, 0.2, 0x5d5140), C(0, 2.2, -7.6, 0.24, 3, 0x4a3c2c, { n: 7, r: [-1.05, 0, 0] }));
+    parts.push(C(-0.75, 8.4, -1, 0.42, 17, 0x6e5a42, { n: 9, t: 0.6, r: [0, 0, 0.07] }), C(-1.2, 15.4, -1, 0.16, 4.2, 0x5a4833, { n: 6, r: [0.15, 0, 1.45] }), B(-1.3, 14.7, -0.95, 2.1, 1.3, 0.04, 0xe9dfc4, { r: [0, 0, -0.12] }), B(-1.2, 16.8, -0.72, 0.03, 0.34, 0.55, 0xc4452f), B(-1.05, 12, -1, 1, 0.12, 0.12, 0x4a3c2c)); for (const [y, x] of [[2, -0.4], [6, -0.62], [10, -0.86], [14.6, -1.14]]) boxes.push([x, y, -1, 0.42, 4.2, 0.42]);
+    for (let i = 0; i < 16; i++) { const a = r() * 6.28, d = 2.8 + r() * 4.5; parts.push(r() < 0.5 ? R(Math.cos(a) * d, 0.1, Math.sin(a) * d, 0.5 + r() * 0.6, 0.4, 0x7a8478) : C(Math.cos(a) * d * 0.8, 0.35, Math.sin(a) * d, 0.12, 0.8 + r() * 0.5, [0xe8705c, 0xd9a0c0, 0xf2b25a][Math.floor(r() * 3)], { n: 6, t: 0.5, r: [(r() - 0.5) * 0.6, 0, (r() - 0.5) * 0.6] })); }
+    for (let i = 0; i < 9; i++) parts.push(O((r() - 0.5) * 4.6, 1.1 + r() * 1.4, -5 + r() * 10, 0.35, 0.25, 0x5f7f4a, { n: 0 }));
+    parts.push(C(1.1, 1.35, 1, 0.55, 0.75, COL.wood2, { n: 9, r: [PI / 2, 0, 0.5] }), { ...O(-1.1, 1.3, 3.3, 0.24, 0.24, 0xffe2a0, { n: 1 }), m: 'glow' }, C(-1.1, 1.14, 3.3, 0.3, 0.12, 0xb98a3e, { n: 8 }));
   } else if (kind === 'igloo') {
     const ice = [0xdff2f8, 0xcfe8f2, 0xeef9fc]; for (let k = 0; k < 6; k++) { const a = (k / 6.4) * (PI / 2), rad = 3.1 * Math.cos(a), y = 3 * Math.sin(a) + 0.25, n = Math.max(5, Math.round(rad * 9)); for (let i = 0; i < n; i++) { const w = ((i + (k % 2) / 2) / n) * PI * 2; if (k < 3 && Math.sin(w) > 0.945) continue; parts.push(B(Math.cos(w) * rad, y, Math.sin(w) * rad, 0.45, 0.62, (rad * PI * 2) / n + 0.06, ice[(i + k) % 3], { r: [0, -w, a * 0.9] })); if (k < 3) boxes.push([Math.cos(w) * rad, y, Math.sin(w) * rad, 0.6, 0.7, 0.6]); } }
     parts.push(C(0, 3.12, 0, 1.6, 0.35, ice[0], { n: 7, t: 0.6 }), C(0, 0.06, 0, 5.6, 0.12, 0xe9dfc4, { n: 12 })); for (const x of [-1.05, 1.05]) solid(x, 0.95, 3.9, 0.4, 1.9, 1.8, ice[1]); parts.push(B(0, 2.05, 3.9, 2.5, 0.35, 1.8, ice[2])); boxes.push([0, 2.05, 3.9, 2.5, 0.35, 1.8]);
@@ -365,6 +447,10 @@ export function nodeModel(t: NodeType, far = false): Part[] {
     case 'shell': return [0, 1].flatMap(i => [-0.7, -0.35, 0, 0.35, 0.7].map(a => B(i * 0.3 + Math.sin(a) * 0.1, 0.05, i * 0.22 + Math.cos(a) * 0.09, 0.075, 0.06, 0.22, i ? 0xf6d9c0 : 0xf0a898, { r: [-0.2, a, 0] })));
     case 'glowcap': return [[0, 0, 1], [0.25, 0.12, 0.7], [-0.18, 0.2, 0.6], [0.08, -0.24, 0.5]].flatMap(([x, z, k]) => [C(x, 0.14 * k, z, 0.08 * k, 0.32 * k, 0xe8f3ee, { n: 6 }), { ...C(x, 0.33 * k, z, 0.32 * k, 0.17 * k, 0x7ff0d8, { t: 0.3, n: 8 }), m: 'glow' as const }]);
     case 'flowers': return [O(0, 0.28, 0, 0.9, 0.6, COL.leaf, { n: 0 }), ...Array.from({ length: 11 }, (_, i) => O(Math.cos(i * 2.4) * 0.09 * Math.sqrt(i) * 1.5, 0.56 - i * 0.022, Math.sin(i * 2.4) * 0.09 * Math.sqrt(i) * 1.5, 0.2, 0.17, [0xeb9bab, 0xf7c9d2, 0xd9667f][i % 3], { n: 0 }))];
+    case 'kelp': return Array.from({ length: 7 }, (_, i) => { const a = i * 2.4, q = 0.12 + (i % 3) * 0.13, h = 1.7 + (i * 37 % 10) / 7, x = Math.cos(a) * q, z = Math.sin(a) * q; return [0, 1, 2].map(k => B(x + Math.sin(k * 1.9 + i) * 0.09, h * (k + 0.5) / 3, z + Math.cos(k * 2.1 + i) * 0.07, 0.17 - k * 0.035, h / 3 + 0.05, 0.025, [0x4f7a3a, 0x6b8f3f, 0x3f6b46][(i + k) % 3], { r: [Math.cos(k * 2 + i) * 0.16, i * 1.1, Math.sin(k * 1.7 + i) * 0.18] })); }).flat();
+    case 'coral': return [R(0, 0.08, 0, 0.9, 0.34, 0x8d9086), ...Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, q = 0.07 * Math.sqrt(i) * 1.7, h = 0.75 - q * 0.9; return [C(Math.cos(a) * q * 1.4, 0.12 + h / 2, Math.sin(a) * q * 1.4, 0.13, h, [0xe8705c, 0xf08c74, 0xe05a78][i % 3], { n: 6, t: 0.6, r: [Math.sin(a) * q * 1.6, 0, -Math.cos(a) * q * 1.6] }), O(Math.cos(a) * q * 2.1, 0.14 + h, Math.sin(a) * q * 2.1, 0.17, 0.15, 0xffc2b0, { n: 1 })]; }).flat(), C(0.42, 0.2, 0.2, 0.4, 0.3, 0xd9a0c0, { n: 9, t: 1.5 })];
+    case 'oyster': return [R(0, 0.04, 0, 0.6, 0.2, 0x8d9086), C(0, 0.13, 0, 0.44, 0.1, 0x9a8f86, { n: 9, t: 1.15 }), C(0, 0.27, -0.15, 0.46, 0.08, 0xb0a498, { n: 9, r: [-0.8, 0, 0] }), C(0, 0.19, 0, 0.4, 0.02, 0xf0e4e8, { n: 9 }), O(0.02, 0.24, 0.03, 0.13, 0.13, 0xfbf3ee, { n: 2 })];
+    case 'tin': return [R(0, 0.45, 0, 1.6, 1.3, 0x5f7078), R(-0.55, 0.25, 0.4, 0.8, 0.7, 0x4f5c60), ...[[0.45, 0.75, 0.5], [-0.2, 1, 0.35], [0.7, 0.4, -0.1], [-0.65, 0.6, -0.1], [0.1, 0.5, 0.75], [0.15, 0.9, -0.5]].map(([x, y, z], i) => R(x, y, z, 0.36, 0.3, i % 3 ? 0xdfe8ec : 0xb9c8d0))];
     case 'obsidian': return [R(0, 0.45, 0, 1.5, 1.3, 0x5a5078), R(0.5, 0.3, 0.35, 0.8, 0.8, 0x6b608c), ...[[0.1, 0.5, 0.2, 1.5], [-0.4, -0.2, -0.3, 1.1]].map(([x, z, a, h]) => ({ s: 'gem', p: [x, 0.3 + h * 0.3, z], d: [0.4, h, 0.4], c: 0x5d5088, r: [z * 0.4, 0, a] }) as Part)];
     case 'frost': return [R(0, 0.12, 0, 1.3, 0.5, 0xe4f1f6), ...[[0, 0, 1.5, 0], [0.33, 0.12, 1, -0.4], [-0.33, 0.1, 1.1, 0.4], [0.02, -0.36, 0.85, 0]].map(([x, z, h, a]) => ({ s: 'gem', p: [x, 0.2 + h * 0.35, z], d: [0.28, h, 0.28], c: 0xb8e6f5, r: [z * 0.9, 0, a], m: 'glow' }) as Part)];
     case 'berrybush': return [O(0, 0.4, 0, 1.3, 1, 0x4f8240), O(0.4, 0.3, 0.3, 0.8, 0.7, 0x5c9149), ...[[0.4, 0.75, 0.35], [-0.35, 0.65, 0.45], [0.1, 0.9, 0.1], [-0.5, 0.5, -0.2], [0.6, 0.45, -0.1], [0.05, 0.6, 0.6], [-0.1, 0.75, -0.45], [0.7, 0.45, 0.5]].map(([x, y, z]) => O(x, y, z, 0.16, 0.16, 0xc93756, { n: 0 }))];
@@ -414,6 +500,11 @@ export function itemParts(id: ItemId): Part[] {
     case 'cloth': return [B(0, 0, 0, 0.9, 0.12, 0.6, 0xe9dfc4), B(0, 0.12, 0, 0.88, 0.11, 0.58, 0xd8caa6), B(0, 0.24, 0, 0.86, 0.12, 0.56, 0xf1e9d2)];
     case 'coal': return [R(0, 0, 0, 0.55, 0.45, 0x2f2d2d), R(0.35, -0.08, 0.15, 0.4, 0.3, 0x3b3838), R(-0.2, -0.08, 0.35, 0.38, 0.3, 0x444040)];
     case 'brick': return bar(0xb4593e); case 'copper': return bar(0xd58148); case 'iron': return bar(0xaab2ba);
+    case 'bronze': return bar(0xb98a3e); case 'tin_ore': return ores(0xdfe8ec);
+    case 'gear': return [C(0, 0, 0, 0.8, 0.18, 0xb98a3e, { n: 20, r: [PI / 2, 0, 0] }), ...spin(10, a => [B(Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0, 0.17, 0.16, 0.18, 0xb98a3e, { r: [0, 0, a] })]), C(0, 0, 0, 0.46, 0.22, COL.iron, { n: 14, r: [PI / 2, 0, 0] }), C(0, 0, 0, 0.2, 0.24, 0x3b3838, { n: 10, r: [PI / 2, 0, 0] })];
+    case 'kelp': return nodeModel('kelp').slice(0, 15).map(q => ({ ...q, p: [q.p[0], q.p[1] * 0.55, q.p[2]] as Part['p'], d: [q.d[0], q.d[1] * 0.55, q.d[2]] as Part['d'] })); case 'coral': return nodeModel('coral').slice(1);
+    case 'algae_soup': return bowl(0x6b8f3f, 0x3f6b46);
+    case 'helmet': return [O(0, 0.12, 0, 0.92, 0.92, 0xc8843f, { n: 2 }), C(0, -0.36, 0, 0.98, 0.18, 0xb98a3e, { n: 14 }), C(0, 0.12, 0.42, 0.52, 0.14, 0xb98a3e, { n: 14, r: [PI / 2, 0, 0] }), C(0, 0.12, 0.47, 0.4, 0.08, 0x2f5a66, { n: 14, r: [PI / 2, 0, 0] }), ...[-1, 1].flatMap(s => [C(s * 0.44, 0.12, 0.04, 0.34, 0.1, 0xb98a3e, { n: 10, r: [0, 0, PI / 2] }), C(s * 0.48, 0.12, 0.04, 0.22, 0.06, 0x2f5a66, { n: 10, r: [0, 0, PI / 2] })]), O(0, 0.6, 0.12, 0.18, 0.18, 0xffe2a0, { n: 1 })];
     case 'glass': return [B(0, 0, 0, 0.9, 0.9, 0.07, 0xc6ecf2), B(-0.15, 0.12, 0.04, 0.08, 0.5, 0.02, 0xffffff, { r: [0, 0, -0.6] })];
     case 'berry': return [O(0, 0, 0, 0.42, 0.42, 0xc93756), O(0.32, 0.05, 0.1, 0.38, 0.38, 0xd84a68), O(0.1, 0.25, -0.1, 0.36, 0.36, 0xb52c4a), B(0.12, 0.42, 0, 0.35, 0.04, 0.18, COL.leaf)];
     case 'mushroom': return [C(0, 0, 0, 0.26, 0.5, 0xf0e4cc, { n: 8 }), C(0, 0.36, 0, 0.9, 0.42, 0xc8553d, { t: 0.35, n: 9 })];

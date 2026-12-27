@@ -31,6 +31,16 @@ describe('Bauen', () => {
     expect(top(sp(1, 'roof', 0, 2, 1, 0))).toContain(top(sp(1, 'gable', 0, 2, 1, 1))[0]);
     expect(top(sp(1, 'roof', 0, 2, 0, 2))).toContain(top(sp(1, 'gable', 0, 2, 0, 3))[0]);
   });
+  it('neue Teile passen ins Raster', () => {
+    const { b, sid } = base(), ok = (s: Spec) => expect(b.place(s), JSON.stringify(s)).not.toBeNull(); ok(sp(sid, 'foundation', 0, 0, 1));
+    ok(sp(sid, 'timber', 0, 0, 0, 1)); ok(sp(sid, 'shutters', 0, 0, 1, 1)); ok(sp(sid, 'timber', 1, 0, 0, 1)); ok(sp(sid, 'timber', 1, 0, 1, 1)); ok(sp(sid, 'doubledoor', 0, 0, 2)); ok(sp(sid, 'timber', 0, 0, 0));
+    ok(sp(sid, 'roofwindow', 0, 2, 1, 0)); ok(sp(sid, 'roof', 0, 2, 0, 2)); ok(sp(sid, 'gablewindow', 0, 2, 0, 3)); ok(sp(sid, 'gable', 0, 2, 1, 1)); ok({ ...sp(sid, 'chimney', 0, 3, 1), mat: 'brick' });
+    expect(b.check(sp(sid, 'gate', 0, 0, 2))).toBe('occupied');
+  });
+  it('Querbalken liegt auf zwei Pfosten, aber trägt nichts darüber', () => {
+    const { b, sid } = base(); b.place(sp(sid, 'post', 0, 0, 1)); b.place(sp(sid, 'post', 1, 0, 1)); expect(b.place(sp(sid, 'beam', 0, 2, 1))).not.toBeNull();
+    expect(b.check(sp(sid, 'wall', 0, 3, 1))).toBe('support'); expect(b.check(sp(sid, 'floor', 0, 2, 1))).toBeNull();
+  });
   it('entfernt sauber', () => {
     const { b, sid, f } = base(), w = b.place(sp(sid, 'wall', 0, 0, 0))!;
     b.remove(w.id); expect(b.check(sp(sid, 'wall', 0, 0, 0))).toBeNull(); b.remove(f.id); expect(b.structures.size).toBe(0);

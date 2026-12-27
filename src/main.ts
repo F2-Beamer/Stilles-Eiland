@@ -56,7 +56,7 @@ async function begin(i: number, s: GameState, notice = '') {
 
 const hooks: Hooks = {
   toast: (t, i, b) => ui.toast(t, i, b), changed: () => ui.refresh(), swing: () => ui.swing(), travel: p => { game?.keys.clear(); if (game) game.attack = false; ui.openTravel(p); document.exitPointerLock(); },
-  chest: (inv, t) => { game?.keys.clear(); if (game) game.attack = false; ui.openChest(inv, t); document.exitPointerLock(); },
+  chest: (inv, t, m) => { game?.keys.clear(); if (game) game.attack = false; ui.openChest(inv, t, m); document.exitPointerLock(); },
   sleep: mid => { busy = true; ui.fade(() => { mid(); void save(); }, () => { busy = false; ui.toast('Guten Morgen. Du bist ausgeruht.', undefined, true); }); },
 };
 const ui = new UI(renderIcons(), {

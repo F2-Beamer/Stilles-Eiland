@@ -1,7 +1,7 @@
 import { doorSound } from './door';
 
 /** Alle Klänge entstehen im Code; es gibt keine Tondateien. */
-type Name = 'pick' | 'chop' | 'mine' | 'fall' | 'crumble' | 'place' | 'no' | 'craft' | 'eat' | 'open' | 'close' | 'lid' | 'find' | 'goal' | 'click' | 'splash' | 'swim' | 'dig' | 'piano' | 'cast' | 'bite' | 'reel' | 'snap' | 'dress';
+type Name = 'pick' | 'chop' | 'mine' | 'fall' | 'crumble' | 'place' | 'no' | 'craft' | 'eat' | 'open' | 'close' | 'lid' | 'find' | 'goal' | 'click' | 'splash' | 'swim' | 'dig' | 'piano' | 'cast' | 'bite' | 'reel' | 'snap' | 'dress' | 'bubble' | 'bell' | 'saw';
 export interface Amb { night: number; rain: number; sea: number; high: number; forest: boolean; fire: boolean }
 
 /** Verzögerung, bis das Werkzeug nach Beginn des Schwungs auftrifft. */
@@ -98,6 +98,9 @@ export class Sound {
         const tune = [[523, 0], [659, 0.3], [784, 0.6], [1047, 0.9], [988, 1.35], [784, 1.65], [880, 1.95], [659, 2.4], [698, 2.7], [587, 3.0], [659, 3.3], [523, 3.75], [262, 0], [330, 0.9], [349, 1.95], [392, 3.0], [262, 3.75]];
         for (const [f, t] of tune) { this.tone(f, 1.5, 0.11, 'triangle', t, f, this.out, 0.003); this.tone(f * 2, 0.8, 0.035, 'sine', t, f * 2, this.out, 0.002); } break;
       }
+      case 'bubble': for (let i = 0; i < 4; i++) { const f = 320 + Math.random() * 420; this.tone(f, 0.07, 0.06, 'sine', i * 0.07 + Math.random() * 0.04, f * 1.7); } break;
+      case 'bell': this.modes([[612, 0.26, 2.6], [1224, 0.13, 1.9], [1469, 0.1, 1.5], [1836, 0.07, 1.1], [2510, 0.05, 0.7], [306, 0.12, 2.2]], 1, 0.9, 0); this.hiss(0.015, 4200, 0.2, 'highpass', 0.7, 0, 4200, 0.0008); break;
+      case 'saw': this.hiss(0.9, 1900 * v, 0.055, 'bandpass', 2.2, 0, 2500, 0.2); this.tone(118 * v, 0.9, 0.03, 'sawtooth', 0, 104, this.out, 0.15); break;
       case 'swim': this.hiss(0.35, 700, 0.16, 'lowpass', 0.6, 0, 300); break;
     }
   }

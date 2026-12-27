@@ -49,7 +49,7 @@ it('alles ist aus der Welt heraus herstellbar', () => {
   expect(RECIPES.length + Object.keys(PROPS).length).toBeGreaterThanOrEqual(40);
 });
 it('jede alte Truhe enthält nur bekannte Dinge, zweite Inselorte auch Gold und Perlen', () => {
-  for (const kind of ['ruin', 'circle', 'tower', 'camp', 'shrine', 'forge', 'wreck', 'igloo', 'mushhouse'] as const) {
+  for (const kind of ['ruin', 'circle', 'tower', 'camp', 'shrine', 'forge', 'wreck', 'igloo', 'mushhouse', 'sunken'] as const) {
     const c = poiLoot({ id: 3, kind, blueprint: 3 }, () => 0.5); expect(Object.keys(c).length).toBeGreaterThan(1);
     for (const [k, n] of Object.entries(c)) { expect(k in ITEMS, k).toBe(true); expect(n).toBeGreaterThan(0); }
   }

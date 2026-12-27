@@ -5,7 +5,7 @@ import type { FishId } from './fishing';
 
 /** Frei aufstellbare Stationen und Möbel. blueprint: Nummer des nötigen Bauplans. light: Höhe und Reichweite. */
 export interface PropDef {
-  name: string; group: 'Station' | 'Möbel' | 'Garten'; cost: Cost; size: [number, number, number];
+  name: string; group: 'Station' | 'Maschine' | 'Möbel' | 'Garten'; cost: Cost; size: [number, number, number];
   station?: Station; light?: [number, number]; warm?: boolean; blueprint?: number; walk?: boolean; desc?: string;
 }
 export const PROPS = {
@@ -55,7 +55,17 @@ export const PROPS = {
   sundial: { name: 'Sonnenuhr', group: 'Garten', cost: { stone: 8, gold: 1 }, size: [0.9, 1.1, 0.9] },
   aquarium: { name: 'Aquarium', group: 'Möbel', cost: { glass: 8, plank: 3, sand: 3, shell: 2 }, size: [1.6, 1.5, 0.7], light: [1, 6], desc: 'Für bis zu vier Fische aus deiner Hand' },
   signpost: { name: 'Wegweiser', group: 'Station', cost: { wood: 4, plank: 3 }, size: [0.5, 2.3, 0.5], desc: 'Mit E reist du zu jedem anderen Wegweiser' },
-  windmill: { name: 'Windmühle', group: 'Garten', cost: { stone: 30, plank: 24, cloth: 10, iron: 3 }, size: [5, 11, 5], blueprint: 12, desc: 'Ihre Flügel drehen sich im Wind' },
+  net: { name: 'Fischernetz', group: 'Station', cost: { wood: 4, rope: 6 }, size: [3.4, 1.2, 0.4], desc: 'Ins flache Wasser stellen. Fängt von selbst bis zu sechs Fische' },
+  waterwheel: { name: 'Wasserrad', group: 'Maschine', cost: { plank: 10, gear: 2, iron: 2 }, size: [2, 2.6, 3.2], desc: 'Ins Wasser stellen. Treibt Maschinen im Umkreis von 25 m an' },
+  sawmill: { name: 'Sägewerk', group: 'Maschine', cost: { plank: 6, gear: 2, iron: 3 }, size: [2.4, 1.5, 1.1], desc: 'Holz hineinlegen, Bretter herausnehmen. Braucht Antrieb' },
+  autofurnace: { name: 'Ofen mit Zuführung', group: 'Maschine', cost: { stone: 20, clay: 8, gear: 2, copper: 3 }, size: [1.8, 2.2, 1.3], light: [0.6, 6], warm: true, desc: 'Schmilzt von selbst, was du mit Holzkohle hineinlegst' },
+  sprinkler: { name: 'Bewässerung', group: 'Maschine', cost: { copper: 4, bronze: 3, gear: 2 }, size: [0.7, 1.3, 0.7], blueprint: 16, desc: 'Beete im Umkreis von 8 m wachsen doppelt so schnell und werden von selbst geerntet' },
+  collector: { name: 'Sammelkorb', group: 'Maschine', cost: { plank: 6, rope: 4, bronze: 2, gear: 1 }, size: [1.3, 1.6, 1.3], blueprint: 17, desc: 'Sammelt im Umkreis von 18 m Äste, Muscheln, Früchte und mehr' },
+  autoloom: { name: 'Webautomat', group: 'Maschine', cost: { plank: 8, gear: 3, bronze: 2, rope: 2 }, size: [1.7, 1.8, 1.1], blueprint: 18, desc: 'Fasern hineinlegen, Stoff herausnehmen. Braucht Antrieb' },
+  corallamp: { name: 'Korallenlampe', group: 'Möbel', cost: { coral: 3, glass: 1, kelp: 1 }, size: [0.6, 0.8, 0.6], light: [0.5, 12], walk: true },
+  shipbell: { name: 'Schiffsglocke', group: 'Garten', cost: { bronze: 3, plank: 2 }, size: [0.9, 1.9, 0.5], desc: 'Läutet mit E' },
+  anchor: { name: 'Alter Anker', group: 'Garten', cost: { bronze: 4, rope: 1 }, size: [1.3, 1.6, 0.5] },
+  windmill: { name: 'Windmühle', group: 'Maschine', cost: { stone: 30, plank: 24, cloth: 10, iron: 3 }, size: [5, 11, 5], blueprint: 12, desc: 'Treibt Maschinen im Umkreis von 40 m an' },
   fountain: { name: 'Springbrunnen', group: 'Garten', cost: { stone: 24, copper: 4, shell: 6 }, size: [3, 2.2, 3], blueprint: 13 },
   icesculpture: { name: 'Eisskulptur', group: 'Garten', cost: { frost: 6, stone: 4 }, size: [1.2, 2.4, 1.2], blueprint: 14, light: [1.4, 9] },
   shroomlamp: { name: 'Leuchtpilz-Lampe', group: 'Möbel', cost: { glowcap: 4, clay: 2 }, size: [0.6, 1.1, 0.6], blueprint: 15, light: [0.9, 13] },
@@ -66,7 +76,9 @@ export const propDef = (t: PropType): PropDef => PROPS[t];
 
 export const BLUEPRINTS = ['Lehmputz für Wände', 'Glas für Wände und Dächer', 'Kamin', 'Bücherregal', 'Brunnen', 'Gartenbank', 'Banner', 'Hirschstatue', 'Kristalllampe', 'Fernrohr'];
 /** Baupläne der Nachbarinseln. Für den Leuchtturm werden sie nicht gebraucht. */
-export const ISLAND_BLUEPRINTS: Record<number, string> = { 11: 'Obsidian als Baustoff', 12: 'Windmühle', 13: 'Springbrunnen', 14: 'Eisskulptur', 15: 'Leuchtpilz-Lampe' };
+export const ISLAND_BLUEPRINTS: Record<number, string> = { 11: 'Obsidian als Baustoff', 12: 'Windmühle', 13: 'Springbrunnen', 14: 'Eisskulptur', 15: 'Leuchtpilz-Lampe', 16: 'Bewässerung', 17: 'Sammelkorb', 18: 'Webautomat' };
+/** Ab dieser Nummer liegen Baupläne in versunkenen Schiffen. */
+export const SUNK_BLUEPRINT = 16;
 export const blueprintName = (i: number) => BLUEPRINTS[i] ?? ISLAND_BLUEPRINTS[i] ?? 'Unbekannt';
 export function unlocked(bp: number | undefined, have: readonly number[], creative: boolean): boolean {
   if (creative || bp === undefined) return true;
@@ -74,9 +86,11 @@ export function unlocked(bp: number | undefined, have: readonly number[], creati
 }
 export const matBlueprint = (m: string) => (m === 'plaster' ? 0 : m === 'glass' ? 1 : m === 'obsidian' ? 11 : undefined);
 
-/** grown: gewachsene Sekunden seit dem Pflanzen. color: Stelle in COLORS. fish: Bewohner des Aquariums. name: Aufschrift des Wegweisers. */
-export interface Prop { id: number; type: PropType; x: number; y: number; z: number; yaw: number; inv?: Inv; crop?: 'carrot' | 'pumpkin'; grown?: number; color?: number; fish?: FishId[]; name?: string }
+/** grown: gewachsene Sekunden seit dem Pflanzen. color: Stelle in COLORS. fish: Bewohner des Aquariums oder Fang im Netz. work: Sekunden seit dem letzten Ergebnis einer Maschine. name: Aufschrift des Wegweisers. */
+export interface Prop { id: number; type: PropType; x: number; y: number; z: number; yaw: number; inv?: Inv; /** Fertiges in Maschinen */ out?: Inv; crop?: 'carrot' | 'pumpkin'; grown?: number; color?: number; fish?: FishId[]; name?: string; work?: number }
 export const GROW = 2400, TANK = 4;
+/** Steht im Wasser: erlaubte Tiefe in der Mitte und an den Ecken. Das Boot hat eigene Regeln. */
+export const IN_WATER: Partial<Record<PropType, { min: number; max: number }>> = { net: { min: 0.7, max: 5.6 }, waterwheel: { min: 0.55, max: 5.6 } };
 /** Feuer und Beete lassen sich nicht streichen. */
 export const paintable = (t: PropType) => t !== 'campfire' && t !== 'garden';
 /** Rohstoffe, die in einem aufgestellten Stück stecken. */

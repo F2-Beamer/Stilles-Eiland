@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Terrain, SNOW, SAIL, MAIN_POIS, BIOME_NAME, type Poi } from '../core/terrain';
 import { NodeField, nodeDef, rollDrops, FOREVER, CHUNK, type WNode } from '../core/nodes';
-import { Builder, PIECES, COLORS, REFUSAL, pieceCost, pieceWorth, pose, type Mat, type Piece, type PieceType, type Spec, type Structure } from '../core/building';
+import { Builder, PIECES, COLORS, OPENS, REFUSAL, pieceCost, pieceWorth, pose, type Mat, type Piece, type PieceType, type Spec, type Structure } from '../core/building';
 import { Boxes, worldBox, HEIGHT, RADIUS } from '../core/collide';
-import { PROPS, propDef, blueprintName, carriedBy, follow, paintable, propWorth, GROW, TANK, type Prop, type PropType, type Spot } from '../core/props';
+import { IN_WATER, PROPS, propDef, blueprintName, carriedBy, follow, paintable, propWorth, GROW, TANK, type Prop, type PropType, type Spot } from '../core/props';
 import { pieceModel, poiModel, propModel, itemParts, POI_CHEST } from '../core/parts';
 import { item, costEntries, type Cost, type ItemId } from '../core/items';
 import { add, addAll, canAdd, count, exchange, has, isEmpty, newInv, remove, HOTBAR, type Inv } from '../core/inventory';
@@ -21,7 +21,10 @@ import { Sky } from '../render/sky';
 import { BuildView } from '../render/builds';
 import { Animals } from '../render/animals';
 import { build, MATS, wind, type Geos } from '../render/geo';
-import { isFish } from '../core/fishing';
+import { isFish, netCatch, record, NET, NET_SECS } from '../core/fishing';
+import { MACHINES, WATERED, bins, drive, gather, harvestOf, reapFor, status, type World } from '../core/machines';
+import { airSecs, breathe, hasHelmet } from '../core/dive';
+import { Sea } from '../render/sea';
 import { Angler } from './angler';
 import type { Sound } from './audio';
 import type { Settings } from './settings';
@@ -36,7 +39,8 @@ export type Target =
   | { kind: 'dig'; t: Treasure; prompt: string } | { kind: 'leave'; prompt: string } | null;
 export interface Hooks {
   toast(text: string, icon?: ItemId, big?: boolean): void;
-  chest(inv: Inv, title: string): void;
+  /** machine: Maschine, deren Fächer gezeigt werden. */
+  chest(inv: Inv, title: string, machine?: Prop): void;
   sleep(during: () => void): void;
   changed(): void;
   travel(from: Prop): void;
@@ -61,10 +65,12 @@ export class Game {
   held: Prop | null = null; private load: Prop[] = [];
   private demo: { kind: 'piece' | 'prop'; id: number } | null = null;
   readonly hand = new THREE.Group(); private handKey = ''; private slow = 0; private cropT = 0; private climate = { fire: false };
+  /** Luftvorrat von 0 bis 1. diving: abgetaucht. spent: Luft war leer, es geht von selbst nach oben. */
+  air = 1; diving = false; private spent = false; private readonly sea: Sea; private sawT = 0;
   private sail = 0; private marks = new THREE.Group(); private edgeT = 0; private canLearn = false;
 
   constructor(readonly s: GameState, public settings: Settings, readonly hooks: Hooks, readonly snd: Sound, readonly title = false) {
-    this.terrain = new Terrain(s.seed); this.angler = new Angler(this);
+    this.terrain = new Terrain(s.seed); this.angler = new Angler(this); this.sea = new Sea(this.terrain);
     this.field = new NodeField(this.terrain, s.gone);
     this.builder = new Builder({ ground: (x, z) => this.terrain.height(x, z), blocked: (x, z) => this.solidNear(x, z, 1.75) });
     this.builder.load(s.structures, s.pieces);
@@ -74,7 +80,7 @@ export class Game {
     this.view.setGrassFilter((x, z) => this.grassMask(x, z));
     this.sky = new Sky(this.scene, this.view.heightTexture(), QUALITY[settings.quality].shadow);
     this.animals = new Animals(this.terrain, (x, z) => this.solidNear(x, z, 0.6) || this.onFoundation(x, z));
-    this.scene.add(this.sky.group, this.view.group, this.builds.group, this.animals.group, this.marks, this.angler.group, this.camera);
+    this.scene.add(this.sky.group, this.view.group, this.builds.group, this.animals.group, this.marks, this.angler.group, this.sea.group, this.camera);
     this.camera.add(this.hand); this.camera.rotation.order = 'YXZ';
     for (const p of this.builder.pieces.values()) this.addPieceBoxes(p);
     for (const p of s.props) this.addPropBoxes(p);
@@ -143,7 +149,9 @@ export class Game {
   toolLock(t: Tool | null): Research | null { return t?.kind === 'piece' ? lockedBy(this.s, `mat:${t.mat}`, `piece:${t.type}`) : t?.kind === 'prop' ? lockedBy(this.s, `prop:${t.type}`) : null; }
   learn(id: string): boolean {
     if (!study(this.s, id)) { this.snd.play('no'); return false; }
-    this.snd.play('goal'); this.hooks.toast(`Erforscht: ${research(id).name}`, undefined, true); this.canLearn = RESEARCH.some(r => canStudy(this.s, r)); this.hooks.changed(); return true;
+    this.snd.play('goal'); this.hooks.toast(`Erforscht: ${research(id).name}`, undefined, true); this.canLearn = RESEARCH.some(r => canStudy(this.s, r));
+    if (id === 'diving') for (const p of this.terrain.pois) if (p.kind === 'sunken' && !this.s.hinted.includes(p.id)) this.s.hinted.push(p.id);
+    this.hooks.changed(); return true;
   }
   craft(r: Recipe): boolean {
     if (lockedBy(this.s, `make:${r.out}`)) return false;
@@ -246,7 +254,7 @@ export class Game {
     if (this.riding) return this.landing() ? { kind: 'leave', prompt: 'An Land gehen' } : null;
     const h = this.hit(4), { o, d } = this.ray(), reach = Math.min(4, h ? h.t + 0.6 : 4);
     if (h?.ref.startsWith('prop:')) { const p = this.s.props.find(x => x.id === +h.ref.slice(5)); if (p) { const t = this.propPrompt(p); if (t) return { kind: 'prop', p, prompt: t }; } }
-    if (h?.ref.startsWith('piece:')) { const p = this.builder.pieces.get(+h.ref.slice(6)); if (p?.type === 'door') return { kind: 'door', piece: p, prompt: p.open ? 'Tür schließen' : 'Tür öffnen' }; }
+    if (h?.ref.startsWith('piece:')) { const p = this.builder.pieces.get(+h.ref.slice(6)); const say = p && OPENS[p.type]; if (say) return { kind: 'door', piece: p, prompt: say[p.open ? 1 : 0] }; }
     for (const p of this.terrain.pois) {
       if (Math.hypot(p.x - o[0], p.z - o[2]) > 14) continue;
       const [a, b, e] = POI_CHEST[p.kind], c = Math.cos(p.yaw), n = Math.sin(p.yaw), cx = p.x + a * c + e * n, cz = p.z - a * n + e * c;
@@ -275,7 +283,9 @@ export class Game {
     if (p.type === 'chest') return 'Truhe öffnen';
     if (p.type === 'wardrobe') return 'Schrank öffnen';
     if (p.type === 'boat') return 'Ins Boot steigen';
-    if (p.type === 'piano') return 'Klavier spielen';
+    if (p.type === 'piano') return 'Klavier spielen'; if (p.type === 'shipbell') return 'Glocke läuten';
+    if (p.type === 'net') return p.fish?.length ? `Netz leeren (${p.fish.length} von ${NET} Fischen)` : 'Fischernetz: Noch leer, etwa alle drei Minuten geht ein Fisch hinein';
+    if (MACHINES[p.type]) return `${propDef(p.type).name} öffnen: ${this.machineText(p)}`;
     if (p.type === 'bed' || p.type === 'tent') return isNight(this.s.time) ? 'Bis zum Morgen schlafen' : `${propDef(p.type).name}: Schlafen kannst du ab 20 Uhr`;
     if (p.type === 'telescope') return 'Durch das Fernrohr schauen';
     if (p.type === 'signpost') return `${p.name ?? 'Wegweiser'}: Reisen`;
@@ -293,12 +303,19 @@ export class Game {
     if (t.kind === 'dig') return this.dig(t.t);
     if (t.kind === 'leave') return;
     if (t.kind === 'node') { if (nodeDef(t.n.type).tool === 'hand') this.harvest(t.n); return; }
-    if (t.kind === 'door') { const p = t.piece; this.boxes.removeRef(`piece:${p.id}`); p.open = !p.open; this.addPieceBoxes(p); this.builds.sync(this.builder, this.shown()); this.snd.play(p.open ? 'open' : 'close'); return; }
+    if (t.kind === 'door') { const p = t.piece; this.boxes.removeRef(`piece:${p.id}`); p.open = !p.open; this.addPieceBoxes(p); this.builds.sync(this.builder, this.shown()); this.snd.play(p.open !== (p.type === 'shutters') ? 'open' : 'close'); return; }
     if (t.kind === 'poi') return this.openPoi(t.poi);
     const p = t.p;
     if (p.type === 'chest' || p.type === 'wardrobe') { this.snd.play('lid'); this.hooks.chest((p.inv ??= newInv()), propDef(p.type).name); }
+    else if (MACHINES[p.type]) { this.snd.play('lid'); this.hooks.chest(bins(p).out, propDef(p.type).name, p); }
     else if (p.type === 'boat') this.board(p);
     else if (p.type === 'piano') this.snd.play('piano');
+    else if (p.type === 'shipbell') this.snd.play('bell');
+    else if (p.type === 'net') {
+      const c: Cost = {}; for (const f of p.fish ?? []) if (canAdd(this.s.inv, { ...c, [f]: (c[f] ?? 0) + 1 })) c[f] = (c[f] ?? 0) + 1;
+      const n = costEntries(c).reduce((a, [, k]) => a + k, 0); if (!p.fish?.length) return; if (!n) return this.hooks.toast('Dein Inventar ist voll');
+      for (const [f, k] of costEntries(c)) for (let i = 0; i < k; i++) p.fish.splice(p.fish.indexOf(f as never), 1); this.gain(c); this.snd.play('splash'); this.builds.sync(this.builder, this.shown());
+    }
     else if (p.type === 'signpost') this.hooks.travel(p);
     else if (p.type === 'aquarium') {
       const h = this.s.inv[this.hot];
@@ -308,16 +325,16 @@ export class Game {
     }
     else if (p.type === 'bed' || p.type === 'tent') {
       if (!isNight(this.s.time)) return;
-      this.hooks.sleep(() => { const to = nextMorning(this.s.time), dt = to - this.s.time; this.s.time = to; this.grow(dt); this.s.needs.warm = 100; this.s.needs.food = Math.max(10, this.s.needs.food - 8); bump(this.s, 'slept'); });
+      this.hooks.sleep(() => { const to = nextMorning(this.s.time), dt = to - this.s.time; this.s.time = to; this.grow(dt); this.labour(dt); this.s.needs.warm = 100; this.s.needs.food = Math.max(10, this.s.needs.food - 8); bump(this.s, 'slept'); });
     } else if (p.type === 'telescope') { reveal(this.s, p.x, p.z, 380); this.hint(p.x, p.z, 520); this.hooks.toast('Die Umgebung ist jetzt auf deiner Karte'); this.snd.play('find'); }
     else if (p.type === 'garden') {
       if (!p.crop) { const k = count(this.s.inv, 'carrot') ? 'carrot' : count(this.s.inv, 'pumpkin') ? 'pumpkin' : null; if (!k) return; remove(this.s.inv, { [k]: 1 }); p.crop = k; p.grown = 0; this.snd.play('place'); this.hooks.changed(); }
-      else if ((p.grown ?? 0) >= GROW) { const c: Cost = p.crop === 'carrot' ? { carrot: 6 } : { pumpkin: 4 }; if (!canAdd(this.s.inv, c)) return this.hooks.toast('Dein Inventar ist voll'); p.crop = undefined; p.grown = 0; bump(this.s, 'harvest'); this.snd.play('pick'); this.gain(c); }
+      else if ((p.grown ?? 0) >= GROW) { const c: Cost = { [p.crop]: harvestOf(p.crop) }; if (!canAdd(this.s.inv, c)) return this.hooks.toast('Dein Inventar ist voll'); p.crop = undefined; p.grown = 0; bump(this.s, 'harvest'); this.snd.play('pick'); this.gain(c); }
       this.builds.syncCrops(this.shown());
     } else if (propDef(p.type).station) return 'craft';
   }
   private openPoi(p: Poi) {
-    this.snd.play('lid');
+    this.snd.play('lid'); if (p.kind === 'sunken') bump(this.s, 'sunken');
     if (!this.s.poiInv[p.id]) {
       addAll((this.s.poiInv[p.id] = newInv()), poiLoot(p, rng(hash(this.s.seed, p.id, 99))));
     }
@@ -398,6 +415,13 @@ export class Game {
       const x = o[0] + d[0] * l, z = o[2] + d[2] * l, why = this.afloat(x, z, py) ? null : 'Hier ist es zu flach oder zu eng für das Boot'; this.builds.setGhost('o:boat', x, 0, z, py, !why && pay);
       if (why) this.buildNote = why; else if (!pay) this.buildNote = 'Dir fehlen Rohstoffe'; else this.ghost = { prop: 'boat', x, y: 0, z, yaw: py }; return;
     }
+    const wet = type ? IN_WATER[type] : undefined;
+    if (type && wet) {
+      const l = o[1] > 0.1 && d[1] < -0.03 ? -o[1] / d[1] : Infinity, py = (base ?? yaw) + turned; if (l > 14) { this.builds.setGhost(null); this.buildNote = 'Ziele vom Ufer aus aufs Wasser'; return; }
+      const x = o[0] + d[0] * l, z = o[2] + d[2] * l, [w, h2, dd] = propDef(type).size, c = Math.cos(py), n = Math.sin(py), deep = -this.terrain.height(x, z), edge = Math.min(...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([a, b]) => -this.terrain.height(x + (a * w * c + b * dd * n) / 2, z + (-a * w * n + b * dd * c) / 2)));
+      const why = deep < wet.min || edge < 0.15 ? 'Hier ist es zu flach' : deep > wet.max ? 'Hier ist es zu tief' : this.boxes.overlaps(worldBox([0, h2 / 2, 0, w, h2, dd], x, 0, z, py, '')) ? 'Hier ist nicht genug Platz' : null;
+      this.builds.setGhost(`o:${type}`, x, 0, z, py, !why && pay); if (why) this.buildNote = why; else if (!pay) this.buildNote = 'Dir fehlen Rohstoffe'; else this.ghost = { prop: type, x, y: 0, z, yaw: py }; return;
+    }
     if (t.kind === 'piece') {
       const key = `p:${t.type}:${t.mat}:0`, s = this.builder.snap(t.type, t.mat, o, d, h?.t ?? 4.5, yaw, this.turn);
       if (s) {
@@ -465,7 +489,7 @@ export class Game {
   /** Baut etwas ab und gibt alle Rohstoffe zurück. false, wenn das gerade nicht geht. */
   private takeDown(kind: 'piece' | 'prop', id: number, log: boolean): boolean {
     const piece = kind === 'piece' ? this.builder.pieces.get(id) : undefined, prop = kind === 'prop' ? this.s.props.find(x => x.id === id) : undefined; if (!piece && !prop) return false;
-    if (prop?.inv && !isEmpty(prop.inv)) { this.hooks.toast(`Leere zuerst: ${propDef(prop.type).name}`); return false; }
+    if ([prop?.inv, prop?.out].some(v => v && !isEmpty(v))) { this.hooks.toast(`Leere zuerst: ${propDef(prop!.type).name}`); return false; }
     const back: Cost = this.s.creative ? {} : piece ? pieceWorth(piece) : propWorth(prop!); if (!canAdd(this.s.inv, back)) { this.hooks.toast('Dein Inventar ist voll'); return false; }
     if (piece) { const st = this.builder.structures.get(piece.sid)!; this.builder.remove(id); if (log) this.note({ k: 'del', piece, st }); } else { this.s.props.splice(this.s.props.indexOf(prop!), 1); if (log) this.note({ k: 'del', prop: prop! }); }
     this.boxes.removeRef(`${kind}:${id}`); this.snd.play('crumble'); this.gain(back); this.builds.sync(this.builder, this.shown()); return true;
@@ -514,12 +538,31 @@ export class Game {
       const a = to.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), x = to.x + Math.sin(a) * r, z = to.z + Math.cos(a) * r, y = this.boxes.floor(x, z, to.y + 0.3, this.terrain.height(x, z));
       if (Math.abs(y - to.y) > 1.2 || y < -0.6 || this.solidNear(x, z, 0.8) || this.boxes.ceiling(x, z, y) < y + HEIGHT) continue; const [px, pz] = this.boxes.push(x, z, y); if (Math.hypot(px - x, pz - z) < 0.05) at = { x, y, z };
     }
-    Object.assign(q, at ?? { x: to.x, y: to.y + 2.3, z: to.z }); q.yaw = Math.atan2(q.x - to.x, q.z - to.z); q.pitch = 0; this.vel.set(0, 0, 0); this.camY = q.y; this.swimming = false; this.grounded = true; this.target = null; bump(this.s, 'travel'); reveal(this.s, q.x, q.z, 95);
+    Object.assign(q, at ?? { x: to.x, y: to.y + 2.3, z: to.z }); q.yaw = Math.atan2(q.x - to.x, q.z - to.z); q.pitch = 0; this.vel.set(0, 0, 0); this.camY = q.y; this.swimming = this.diving = false; this.air = 1; this.grounded = true; this.target = null; bump(this.s, 'travel'); reveal(this.s, q.x, q.z, 95);
   }
 
   private grow(dt: number) {
-    for (const p of this.s.props) if (p.type === 'garden' && p.crop) p.grown = Math.min(GROW, (p.grown ?? 0) + dt * (this.s.props.some(w => w.type === 'well' && Math.hypot(w.x - p.x, w.z - p.z) < 12) ? 2 : 1));
+    for (const p of this.s.props) if (p.type === 'garden' && p.crop) p.grown = Math.min(GROW, (p.grown ?? 0) + dt * (this.s.props.some(w => (w.type === 'well' && Math.hypot(w.x - p.x, w.z - p.z) < 12) || (w.type === 'sprinkler' && Math.hypot(w.x - p.x, w.z - p.z) < WATERED)) ? 2 : 1));
     this.builds.syncCrops(this.shown());
+  }
+  machineText(p: Prop) { return status(p, this.world).text; }
+  /** Sicht der Maschinen auf die Insel. */
+  private get world(): World { const g = this; return { get props() { return g.shown(); }, creative: this.s.creative, gather: m => gather(m, this.field, this.s.time, Math.random, k => this.stale.add(k)) }; }
+  private stale = new Set<string>();
+  /** Netze und Maschinen arbeiten dt Sekunden, egal wo der Spieler ist. */
+  private labour(dt: number) {
+    const s = this.s, w = this.world, p = s.player; let fish = false; this.builds.busy.clear();
+    for (const m of this.shown()) {
+      if (m.type === 'net') {
+        const every = NET_SECS * (knows(s, 'fishing') ? 0.7 : 1); m.fish ??= []; if (m.fish.length >= NET) { m.work = 0; continue; } m.work = (m.work ?? 0) + dt;
+        for (; m.work >= every && m.fish.length < NET; m.work -= every) { const c = netCatch(this.terrain.water(m.x, m.z), Math.random); m.fish.push(c.id); record(s.fish, c.id, c.cm); bump(s, 'fish'); fish = true; }
+      } else if (MACHINES[m.type]) {
+        if (m.type === 'sprinkler' && reapFor(m, w.props)) { bump(s, 'harvest'); this.builds.syncCrops(this.shown()); }
+        const n = drive(m, dt, w); if (n) bump(s, 'machine', n); if (!status(m, w).run) continue; this.builds.busy.add(m.id);
+        if (m.type === 'sawmill' && this.real > this.sawT && Math.hypot(m.x - p.x, m.z - p.z) < 14) { this.sawT = this.real + 2.5; this.snd.play('saw'); }
+      }
+    }
+    this.stale.forEach(k => this.view.refresh(k)); this.stale.clear(); if (fish) this.builds.sync(this.builder, this.shown());
   }
 
   // ---- Ablauf ----
@@ -532,6 +575,7 @@ export class Game {
     const p = this.s.player, K = this.keys, f = (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0), r = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0), l = Math.hypot(f, r) || 1;
     const run = K.has('ShiftLeft') && f > 0 && (this.s.creative || !weak(this.s.needs)), sp = (this.swimming ? 2.9 : run ? (knows(this.s, 'step') ? 8.5 : 7.4) : 4.4) * (this.s.creative ? 1.25 : speedFactor(this.s.needs));
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw); let wx = ((-sin * f + cos * r) / l) * sp, wz = ((-cos * f - sin * r) / l) * sp;
+    if (this.diving) { const k = Math.cos(p.pitch); wx *= k; wz *= k; }
     if (!this.swimming && (wx || wz)) { const up = (this.terrain.height(p.x + wx / sp, p.z + wz / sp) - this.terrain.height(p.x, p.z)); if (up > 0.8 && this.grounded) { const q = 1 / (1 + (up - 0.8) * 1.6); wx *= q; wz *= q; } }
     const acc = this.grounded || this.swimming ? 12 : 3.5; this.vel.x += (wx - this.vel.x) * Math.min(1, acc * dt); this.vel.z += (wz - this.vel.z) * Math.min(1, acc * dt);
     const dist = Math.hypot(this.vel.x, this.vel.z) * dt, n = Math.max(1, Math.ceil(dist / 0.15)), px = p.x, pz = p.z;
@@ -542,7 +586,12 @@ export class Game {
     }
     const floor = this.boxes.floor(p.x, p.z, p.y, this.terrain.height(p.x, p.z)), was = this.swimming;
     this.swimming = floor < -1.3 && p.y < -0.95; if (this.swimming && !was && this.vel.y < -3) this.snd.play('splash');
-    if (this.swimming) {
+    if (!this.swimming) this.diving = false; else if (!this.diving && K.has('ShiftLeft') && floor < -2.2 && !this.spent) { this.diving = true; this.snd.play('splash'); }
+    if (this.diving) {
+      const up = (K.has('Space') ? 1 : 0) - (K.has('ShiftLeft') ? 1 : 0), aim = this.spent ? 4 : up * 3 + f * sp * Math.sin(p.pitch) || 0.25;
+      this.vel.y += (aim - this.vel.y) * Math.min(1, dt * 5); const c = this.boxes.ceiling(p.x, p.z, p.y); p.y = Math.max(floor, Math.min(p.y + this.vel.y * dt, c - HEIGHT)); this.grounded = false;
+      if (p.y >= -1.28) { p.y = -1.28; this.vel.y = 0; this.diving = false; }
+    } else if (this.swimming) {
       const goal = -1.28 + Math.sin(this.real * 1.6) * 0.05; this.vel.y += (goal - p.y) * dt * 22; this.vel.y *= Math.exp(-dt * 5); if (K.has('Space') && p.y > -1.5) this.vel.y = 5.6; p.y += this.vel.y * dt; this.grounded = false;
       p.y = Math.max(p.y, floor);
     } else {
@@ -553,7 +602,7 @@ export class Game {
       p.y = y;
     }
     const moved = Math.hypot(p.x - px, p.z - pz), old = this.bob; if (this.grounded || this.swimming) this.bob += moved * (run ? 0.42 : 0.55);
-    if (Math.floor(old) !== Math.floor(this.bob)) { if (this.swimming) this.snd.play('swim'); else this.snd.step(this.surface()); }
+    if (Math.floor(old) !== Math.floor(this.bob)) { if (this.diving) this.snd.play('bubble'); else if (this.swimming) this.snd.play('swim'); else this.snd.step(this.surface()); }
   }
   private surface(): 'grass' | 'sand' | 'wood' | 'stone' | 'snow' {
     const p = this.s.player, g = this.terrain.height(p.x, p.z);
@@ -568,7 +617,9 @@ export class Game {
     if (running) {
       s.time += dt; s.played += dt; this.slow += dt;
       if (active) this.move(dt); else { const k = new Set(this.keys); this.keys.clear(); this.move(dt); k.forEach(x => this.keys.add(x)); }
-      this.weather = weather(s.seed, s.time);
+      this.weather = weather(s.seed, s.time); const under = p.y + EYE < -0.05 && !this.riding;
+      this.air = s.creative ? 1 : breathe(this.air, under, dt, airSecs(s.worn)); if (this.air <= 0 && !this.spent) { this.spent = true; this.hooks.toast('Dir geht die Luft aus. Du tauchst auf.'); } else if (!under && this.air > 0.2) this.spent = false;
+      if (this.swimming && !this.diving && !s.stats.divetip && this.terrain.height(p.x, p.z) < -3) { s.stats.divetip = 1; this.hooks.toast('Umschalt taucht ab, Leertaste taucht auf', undefined, true); }
       if (this.slow > 0.5) { this.second(this.slow); this.slow = 0; }
     }
     this.camY += (p.y - this.camY) * (this.grounded ? Math.min(1, dt * 18) : 1); if (Math.abs(this.camY - p.y) > 1.2) this.camY = p.y;
@@ -580,14 +631,14 @@ export class Game {
       if (this.swingT > 0) this.swingT -= dt; else if (this.attack && !this.tool) { const t = this.target; if (t?.kind === 'node') { this.swingT = 0.46; this.strike(); } }
     } else this.target = null;
     this.updateHand(); if (active) this.angler.update(dt, this.attack);
-    const hand = s.inv[this.hot], torch = hand && item(hand.id).light && !this.tool ? this.camera.localToWorld(V(0.1, 0.35, 0.5)) : null; // hinter dem Kopf, damit die Fackel selbst nicht überstrahlt
-    this.render(dt, this.camera.position, torch);
+    const hand = s.inv[this.hot], under = this.camera.position.y < -0.05, torch = (under ? hasHelmet(s.worn) : hand && item(hand.id).light && !this.tool) ? this.camera.localToWorld(V(0.1, 0.35, 0.5)) : null; // hinter dem Kopf, damit die Fackel selbst nicht überstrahlt
+    this.render(dt, this.camera.position, torch); this.sea.update(dt, this.camera.position, under);
     this.view.update(p.x, p.z, 2);
     if (running) this.animals.update(dt, this.real, this.camera.position, this.sky.night, this.weather.rain);
-    this.snd.ambience(dt, { night: this.sky.night, rain: this.weather.rain * (this.sheltered ? 0.35 : 1), sea: Math.max(0, 1 - Math.max(0, p.y - 1) / 9), high: Math.min(1, p.y / 80), forest: ['forest', 'autumn', 'pine', 'meadow', 'blossom', 'tropic', 'fungus'].includes(this.terrain.biome(p.x, p.z)), fire: this.climate.fire });
+    this.snd.ambience(dt, { night: this.sky.night, rain: this.weather.rain * (under ? 0 : this.sheltered ? 0.35 : 1), sea: under ? 1.4 : Math.max(0, 1 - Math.max(0, p.y - 1) / 9), high: Math.min(1, p.y / 80), forest: !under && ['forest', 'autumn', 'pine', 'meadow', 'blossom', 'tropic', 'fungus'].includes(this.terrain.biome(p.x, p.z)), fire: this.climate.fire });
   }
   private render(dt: number, c: THREE.Vector3, torch: THREE.Vector3 | null) {
-    this.view.animate(dt, c); this.sky.update(this.s.time, this.weather, c, this.settings.view, dt, this.real, c.y > SNOW - 8 || this.terrain.islandAt(c.x, c.z)?.theme === 'ice', this.sheltered); this.builds.updateLights(this.shown(), c, this.real, this.sky.night, torch);
+    this.view.animate(dt, c); this.sky.update(this.s.time, this.weather, c, this.settings.view, dt, this.real, c.y > SNOW - 8 || this.terrain.islandAt(c.x, c.z)?.theme === 'ice', this.sheltered || c.y < 0, Math.max(0, -c.y - 0.05)); this.builds.updateLights(this.shown(), c, this.real, this.sky.night, torch);
   }
   private titleFrame(dt: number) {
     const p = this.terrain.pois.find(x => x.kind === 'tower')!, a = this.real * 0.025 + 0.6; const x = p.x + Math.cos(a) * 46, z = p.z + Math.sin(a) * 46, y = Math.max(p.y + 13, this.terrain.height(x, z) + 7);
@@ -606,7 +657,7 @@ export class Game {
       const k = 'isle' + this.terrain.islands.indexOf(isle);
       if (!s.stats[k]) { s.stats[k] = 1; bump(s, 'isles'); reveal(s, p.x, p.z, 170); const m = this.terrain.pois[MAIN_POIS + this.terrain.islands.indexOf(isle) * 2]; if (!s.hinted.includes(m.id)) s.hinted.push(m.id); this.hooks.toast(`Neue Insel: ${isle.name}`, undefined, true); this.snd.play('find'); }
     }
-    this.grow(dt); this.cropT += dt; if (this.cropT > 5) { this.cropT = 0; this.field.regrow(s.time).forEach(k => this.view.refresh(k)); }
+    this.grow(dt); this.labour(dt); this.cropT += dt; if (this.cropT > 5) { this.cropT = 0; this.field.regrow(s.time).forEach(k => this.view.refresh(k)); }
     reveal(s, p.x, p.z, (this.riding ? 160 : 95) * (knows(s, 'sight') ? 1.6 : 1));
     for (const q of this.terrain.pois) {
       const d = Math.hypot(q.x - p.x, q.z - p.z);

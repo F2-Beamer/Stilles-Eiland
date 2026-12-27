@@ -25,7 +25,14 @@ export interface Catch { id: ItemId; cm: number; pull: number }
 /** Was anbeißt. Selten ist es Strandgut statt eines Fisches. */
 export function bite(w: Water, night: boolean, r: () => number): Catch {
   const junk = r(); if (junk < 0.04) return { id: 'bottle', cm: 0, pull: 0.1 }; if (junk < 0.08 && w !== 'lake') return { id: 'shell', cm: 0, pull: 0.1 };
-  const list = FISH_IDS.filter(id => fishDef(id).water.includes(w) && (night || !fishDef(id).night)); let k = r() * list.reduce((s, id) => s + fishDef(id).weight, 0);
+  return choose(FISH_IDS.filter(id => fishDef(id).water.includes(w) && (night || !fishDef(id).night)), r);
+}
+/** Fassungsvermögen des Fischernetzes und Sekunden je Fang. */
+export const NET = 6, NET_SECS = 180;
+/** Was ins Netz geht. Kräftige Fische reißen sich los, die gibt es nur mit der Angel. */
+export const netCatch = (w: Water, r: () => number) => choose(FISH_IDS.filter(id => fishDef(id).water.includes(w) && !fishDef(id).night && fishDef(id).pull < 0.7), r);
+function choose(list: FishId[], r: () => number): Catch & { id: FishId } {
+  let k = r() * list.reduce((s, id) => s + fishDef(id).weight, 0);
   const id = list.find(i => (k -= fishDef(i).weight) < 0) ?? list[0], [a, b] = fishDef(id).size;
   return { id, cm: Math.round(a + (b - a) * r() ** 1.6), pull: fishDef(id).pull };
 }

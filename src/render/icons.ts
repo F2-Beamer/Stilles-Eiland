@@ -17,6 +17,7 @@ export function renderIcons(): Record<string, string> {
     const o = new THREE.Group();
     for (const k of ['solid', 'glass', 'glow'] as const) if (g[k]) o.add(new THREE.Mesh(g[k]!, MATS[k]));
     scene.add(o); const box = new THREE.Box3().setFromObject(o);
+    if (/^o:(net|waterwheel)/.test(key)) box.min.y = -1.4;
     if (key.includes('foundation')) box.min.y = Math.max(box.min.y, -0.9);
     const s = box.getBoundingSphere(new THREE.Sphere());
     cam.position.copy(s.center).addScaledVector(new THREE.Vector3(...dir).normalize(), s.radius * 3.9); cam.lookAt(s.center); r.render(scene, cam); out[key] = r.domElement.toDataURL(); scene.remove(o);

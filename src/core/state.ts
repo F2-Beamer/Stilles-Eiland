@@ -1,8 +1,8 @@
-import { newInv, SLOTS, type Inv } from './inventory';
+import { BIN, newInv, SLOTS, type Inv } from './inventory';
 import { ITEMS } from './items';
 import { dress, newWorn, wearIndex } from './clothes';
 import { PROPS, TANK, type Prop } from './props';
-import { isFish } from './fishing';
+import { isFish, NET } from './fishing';
 import { COLORS, PIECES, type Piece, type Structure } from './building';
 import type { Needs } from './needs';
 import { START } from './time';
@@ -39,9 +39,9 @@ export const bump = (s: GameState, k: string, n = 1) => { s.stats[k] = (s.stats[
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const list = (x: unknown): any[] => (Array.isArray(x) ? x : []);
-function cleanInv(x: unknown): Inv {
-  const out = newInv(), a = list(x);
-  for (let i = 0; i < SLOTS; i++) { const s = a[i]; if (s && s.id in ITEMS && num(s.n) && s.n > 0) out[i] = { id: s.id, n: Math.floor(s.n) }; }
+function cleanInv(x: unknown, size = SLOTS): Inv {
+  const out = newInv(size), a = list(x);
+  for (let i = 0; i < size; i++) { const s = a[i]; if (s && s.id in ITEMS && num(s.n) && s.n > 0) out[i] = { id: s.id, n: Math.floor(s.n) }; }
   return out;
 }
 function cleanWorn(x: unknown): Inv {
@@ -49,9 +49,10 @@ function cleanWorn(x: unknown): Inv {
 }
 /** Zusätze an Möbeln nur übernehmen, wenn sie gültig sind. */
 function cleanProp(p: any): Prop {
-  const q = { ...p }; if (p.inv) q.inv = cleanInv(p.inv);
+  const q = { ...p }; if (p.inv) q.inv = cleanInv(p.inv, p.out ? BIN : SLOTS); if (p.out) q.out = cleanInv(p.out, BIN);
   if (!(p.color in COLORS)) delete q.color;
-  if (p.fish) q.fish = list(p.fish).filter(isFish).slice(0, TANK);
+  if (p.fish) q.fish = list(p.fish).filter(isFish).slice(0, p.type === 'net' ? NET : TANK);
+  if (p.work !== undefined && !(num(p.work) && p.work >= 0)) delete q.work;
   if (p.name !== undefined) q.name = String(p.name).slice(0, 24);
   return q;
 }

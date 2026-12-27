@@ -3,7 +3,9 @@ export type Slot = { id: ItemId; n: number } | null;
 export type Inv = Slot[];
 export const SLOTS = 32;
 export const HOTBAR = 8;
-export const newInv = (): Inv => Array(SLOTS).fill(null);
+/** Plätze je Fach einer Maschine. */
+export const BIN = 8;
+export const newInv = (n = SLOTS): Inv => Array(n).fill(null);
 
 export const count = (inv: Inv, id: ItemId) => inv.reduce((s, x) => s + (x?.id === id ? x.n : 0), 0);
 export const has = (inv: Inv, c: Cost) => costEntries(c).every(([id, n]) => count(inv, id) >= n);

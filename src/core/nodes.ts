@@ -19,6 +19,7 @@ export const NODES = {
   cherry: tree('Kirschbaum', 6, [['petal', 2, 4]]), cocopalm: tree('Kokospalme', 6, [['coconut', 2, 3]]), bigshroom: tree('Riesenpilz', 5, [['glowcap', 1, 3]]),
   bottle: pick('Flaschenpost', 'bottle', 1, 1), shell: pick('Muschel', 'shell', 1, 2, 0.2), glowcap: pick('Leuchtpilze', 'glowcap', 1, 3), flowers: pick('Blütenbusch', 'petal', 2, 4, 0.7),
   obsidian: ore('Obsidian', 2, [['obsidian', 5, 8]], 7), frost: ore('Frostkristall', 2, [['frost', 2, 4]], 6),
+  kelp: pick('Seetang', 'kelp', 2, 4, 2.6), coral: pick('Koralle', 'coral', 1, 3, 0.9), oyster: { ...pick('Auster', 'pearl', 1, 1, 0.3), drops: [['pearl', 1, 1], ['shell', 1, 2]] }, tin: ore('Zinnader', 1, [['tin_ore', 3, 5], ['stone', 1, 2]], 5),
   berrybush: pick('Beerenbusch', 'berry', 3, 5, 0.9),
   mushroom: pick('Pilze', 'mushroom', 1, 3), branch: pick('Ast', 'wood', 1, 2, 0.2), pebble: pick('Kiesel', 'stone', 1, 2, 0.2),
   reed: pick('Faserpflanze', 'fiber', 2, 4, 0.8), carrot: pick('Wilde Karotte', 'carrot', 1, 2), pumpkin: pick('Wilder Kürbis', 'pumpkin', 1, 1, 0.5),
@@ -76,6 +77,20 @@ export function scatter(t: Terrain, cx: number, cz: number): WNode[] {
   return out;
 }
 
+/** Was am Meeresgrund wächst. Eigener Zufall, damit die Funde an Land in alten Spielständen gleich bleiben. */
+export const SEA_NODES: NodeType[] = ['kelp', 'coral', 'oyster', 'tin'];
+export function seabed(t: Terrain, cx: number, cz: number): WNode[] {
+  const r = rng(hash(t.seed ^ 0x5eab, cx, cz)), out: WNode[] = [];
+  for (let i = 0; i < PER * PER; i++) {
+    const x = cx * CHUNK + ((i % PER) + 0.15 + r() * 0.7) * GRID, z = cz * CHUNK + (Math.floor(i / PER) + 0.15 + r() * 0.7) * GRID; let roll = r(); const yaw = r() * Math.PI * 2, s = 0.8 + r() * 0.45;
+    if (Math.abs(x) > EXT || Math.abs(z) > EXT) continue; const y = t.height(x, z); if (y > -2.6) continue;
+    const lake = t.water(x, z) === 'lake', list: [NodeType, number][] = lake ? [['kelp', y < -4 ? 0.04 : 0]] : [['kelp', y < -4 ? 0.055 : 0], ['coral', 0.04], ['oyster', 0.006], ['tin', y < -6 ? 0.012 : 0]];
+    if (t.pois.some(p => p.kind === 'sunken' && Math.hypot(p.x - x, p.z - z) < 7)) continue;
+    for (const [type, p] of list) { if (roll < p) { out.push({ id: `${cx},${cz},s${i}`, type, x, y, z, yaw, s }); break; } roll -= p; }
+  }
+  return out;
+}
+
 export function rollDrops(n: WNode, rand: () => number): Partial<Record<ItemId, number>> {
   const o: Partial<Record<ItemId, number>> = {};
   for (const [id, a, b] of nodeDef(n.type).drops) o[id] = a + Math.floor(rand() * (b - a + 1));
@@ -89,7 +104,7 @@ export class NodeField {
   constructor(readonly terrain: Terrain, readonly gone: Record<string, number>) {}
   all(cx: number, cz: number): WNode[] {
     const k = `${cx},${cz}`; let c = this.chunks.get(k);
-    if (!c) this.chunks.set(k, (c = scatter(this.terrain, cx, cz)));
+    if (!c) this.chunks.set(k, (c = [...scatter(this.terrain, cx, cz), ...seabed(this.terrain, cx, cz)]));
     return c;
   }
   chunk(cx: number, cz: number) { return this.all(cx, cz).filter(n => !(n.id in this.gone)); }

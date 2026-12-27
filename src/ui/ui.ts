@@ -1,11 +1,12 @@
 import type { Game, Tool } from '../game/game';
-import { item, costEntries, type Cost } from '../core/items';
+import { item, costEntries, type Cost, type ItemId } from '../core/items';
 import { WEAR, moveWorn, warmthOf, wearIndex } from '../core/clothes';
 import { shield } from '../core/needs';
 import { count, has, transfer, HOTBAR, type Inv } from '../core/inventory';
 import { RECIPES, visible, type Recipe, type Station } from '../core/recipes';
 import { PIECES, MAT_NAME, COLORS, pieceCost, type Mat, type PieceType } from '../core/building';
-import { PROPS, propDef, unlocked, matBlueprint, BLUEPRINTS, ISLAND_BLUEPRINTS, blueprintName, type PropType } from '../core/props';
+import { MACHINES, accepts, takes } from '../core/machines';
+import { PROPS, propDef, unlocked, matBlueprint, BLUEPRINTS, ISLAND_BLUEPRINTS, blueprintName, SUNK_BLUEPRINT, type PropType } from '../core/props';
 import { RESEARCH, BRANCHES, canStudy, knows, lockedBy, missing, points } from '../core/research';
 import { GOALS, current } from '../core/journal';
 import { clock, dayNo } from '../core/time';
@@ -30,7 +31,7 @@ const STATION: Record<Station, string> = { workbench: 'Werkbank', campfire: 'Lag
 
 export class UI {
   panel: Panel = null; game: Game | null = null;
-  private root = $('#ui'); private chest: { inv: Inv; title: string } | null = null; private drag: { inv: Inv; i: number } | null = null;
+  private root = $('#ui'); private chest: { inv: Inv; title: string; m?: Prop } | null = null; private drag: { inv: Inv; i: number } | null = null;
   private mat: Mat = 'wood'; private tab: 'house' | 'props' | 'paint' = 'house'; private group: Recipe['group'] = 'Werkzeug'; private back: Panel = null; private post: Prop | null = null; private jtab: 'plans' | 'fish' = 'plans'; private sig = ''; private node = '';
   constructor(private icons: Record<string, string>, private act: Actions, private snd: Sound, public settings: Settings) {
     this.root.innerHTML = `
@@ -40,7 +41,7 @@ export class UI {
         <div class="clock"><b></b><span></span></div>
         <canvas id="minimap" hidden></canvas>
         <div class="cross"><i></i></div><div class="prompt"></div><div class="dmg"><i></i></div><div class="reel" hidden><label>Fang</label><div><i></i></div><label>Leine</label><div><i class="t"></i></div></div>
-        <div class="needs"><div class="need food" title="Sättigung"><label>Sättigung</label><div><i></i></div></div><div class="need warm" title="Wärme"><label>Wärme</label><div><i></i></div></div></div>
+        <div class="needs"><div class="need air" title="Luft" hidden><label>Luft</label><div><i></i></div></div><div class="need food" title="Sättigung"><label>Sättigung</label><div><i></i></div></div><div class="need warm" title="Wärme"><label>Wärme</label><div><i></i></div></div></div>
         <div class="hotbar"></div><div class="tool" hidden></div>
         <div class="keys"><kbd>Tab</kbd> Inventar <kbd>B</kbd> Bauen <kbd>M</kbd> Karte <kbd>J</kbd> Tagebuch <kbd>F</kbd> Forschung<b class="know" hidden></b></div>
       </div>
@@ -101,6 +102,7 @@ export class UI {
     const fishing = g.angler.active, q = g.angler.reel, box = $('.reel'); box.hidden = !q; if (q) { const [a, b] = box.querySelectorAll<HTMLElement>('i'); a.style.width = `${q.progress * 100}%`; b.style.width = `${Math.min(1, q.tension) * 100}%`; b.classList.toggle('hot', q.tension > 0.65); } $('.prompt').classList.toggle('low', fishing); $('.prompt').classList.toggle('alert', g.angler.phase === 'bite' || !!q?.pulling);
     const t = g.target, note = g.tool ? g.buildNote : fishing ? g.angler.note() : t ? t.prompt : '', key = !g.tool && t && !(t.kind === 'node' && t.n && !/sammeln$/.test(t.prompt)) && (!/(:|%\))/.test(t.prompt) || (t.kind === 'prop' && t.p.type === 'signpost'));
     const h = note ? `${key ? '<kbd>E</kbd> ' : ''}${esc(note)}${!g.tool && t?.kind === 'prop' ? ' <kbd>V</kbd> Verschieben' : ''}` : ''; const p = $('.prompt'); if (p.dataset.h !== h) { p.dataset.h = h; p.innerHTML = h; }
+    const air = $('.need.air'), low = g.air < 0.999 && !g.s.creative; if (air.hidden === low) air.hidden = !low; if (low) { $('i', air).style.width = `${g.air * 100}%`; air.classList.toggle('low', g.air < 0.25); }
     const d = g.damage(), bar = $('.dmg'); bar.style.opacity = d ? '1' : '0'; ($('i', bar)).style.width = `${(1 - d) * 100}%`;
   }
   refresh() {
@@ -109,7 +111,7 @@ export class UI {
     const w = g.weather; $('.clock b').textContent = clock(s.time); $('.clock span').textContent = `Tag ${dayNo(s.time)}, ${w.rain > 0.3 ? (s.player.y > 54 || g.snowy ? 'Schnee' : 'Regen') : w.mist > 0.3 ? 'Nebel' : w.cloud > 0.55 ? 'bewölkt' : 'klar'}`;
     $('.needs').hidden = s.creative; for (const [k, v] of [['food', s.needs.food], ['warm', s.needs.warm]] as const) { const e = $(`.need.${k}`); $('i', e).style.width = `${v}%`; e.classList.toggle('low', v < 20); }
     const pts = points(s), know = $('.know'); know.hidden = s.creative || !RESEARCH.some(r => canStudy(s, r)); if (know.textContent !== `${pts}`) know.textContent = `${pts}`;
-    const sig = JSON.stringify([pts, s.research.length, s.inv, s.worn, g.hot, g.tool, g.held?.id, this.panel, [...g.stations()], s.blueprints.length, s.known.length]);
+    const sig = JSON.stringify([pts, s.research.length, s.inv, s.worn, g.hot, g.tool, g.held?.id, this.panel, this.chest?.inv, this.chest?.m?.inv, this.chest?.m && g.machineText(this.chest.m), [...g.stations()], s.blueprints.length, s.known.length]);
     if (sig === this.sig) return; this.sig = sig;
     $('.hotbar').innerHTML = s.inv.slice(0, HOTBAR).map((x, i) => `<div class="cell ${i === g.hot ? 'on' : ''}"><small>${i + 1}</small>${x ? `${this.icon(x.id)}${x.n > 1 ? `<em>${x.n}</em>` : ''}` : ''}</div>`).join('');
     const tool = $('.tool'), t = g.tool; tool.hidden = !t; $('.hotbar').classList.toggle('dim', !!t);
@@ -123,7 +125,7 @@ export class UI {
   // ---- Fenster ----
   open(p: Panel) { this.panel = p; $('#panel').hidden = !p; this.sig = ''; if (p) { this.draw(true); this.refresh(); } }
   close() { this.panel = null; this.chest = null; this.drag = null; $('#panel').hidden = true; $('#panel').innerHTML = ''; this.tip(null); }
-  openChest(inv: Inv, title: string) { this.chest = { inv, title }; this.open('chest'); }
+  openChest(inv: Inv, title: string, m?: Prop) { this.chest = { inv, title, m }; this.open('chest'); }
   private draw(first = false) {
     const el = $('#panel'), keep = first ? 0 : ($('.scroll', el)?.scrollTop ?? 0);
     ({ inv: () => this.drawInv(el), chest: () => this.drawChest(el), build: () => this.drawBuild(el), map: () => this.drawMapPanel(el), journal: () => this.drawJournal(el), research: () => this.drawResearch(el), pause: () => this.drawPause(el), travel: () => this.drawTravel(el), settings: () => this.drawSettings(el) })[this.panel!]();
@@ -140,13 +142,17 @@ export class UI {
       c.onmouseenter = () => { const x = inv[i]; this.tip(x ? `<b>${item(x.id).name}</b>${item(x.id).desc ? `<span>${item(x.id).desc}</span>` : ''}${item(x.id).food && !this.chest ? '<span>Rechtsklick: essen</span>' : ''}${wearIndex(x.id) >= 0 && !this.chest ? `<span>Rechtsklick: ${inv === worn ? 'ausziehen' : 'anziehen'}</span>` : ''}` : null); };
       c.onmouseleave = () => this.tip(null);
       c.onmousedown = e => {
-        e.preventDefault(); if (e.button === 2) { if (other && this.chest) { transfer(inv, i, other); this.learn(); } else if (inv === worn) this.game!.takeOff(i); else this.game!.useItem(i); this.redraw(); return; }
-        if (e.button) return; if (e.shiftKey && other && this.chest) { transfer(inv, i, other); this.learn(); this.redraw(); return; }
+        e.preventDefault(); if (e.button === 2) { if (this.chest) { if (other) this.send(inv, i, other); } else if (inv === worn) this.game!.takeOff(i); else this.game!.useItem(i); this.redraw(); return; }
+        if (e.button) return; if (e.shiftKey && other && this.chest) { this.send(inv, i, other); this.redraw(); return; }
         if (!this.drag && inv[i]) { this.drag = { inv, i }; const f = document.createElement('div'); f.id = 'ghost'; f.innerHTML = this.icon(inv[i]!.id); document.body.append(f); const mv = (q: MouseEvent) => { const z = zoom(); f.style.left = `${q.clientX / z}px`; f.style.top = `${q.clientY / z}px`; }; mv(e); window.addEventListener('mousemove', mv); window.addEventListener('mouseup', () => { window.removeEventListener('mousemove', mv); f.remove(); setTimeout(() => (this.drag = null)); }, { once: true }); }
       };
-      c.onmouseup = e => { if (e.button === 0 && this.drag) { const d = this.drag; if (moveWorn(d.inv, d.i, inv, i, worn) && (d.inv === worn || inv === worn)) this.snd.play('dress'); this.drag = null; this.learn(); this.redraw(); } };
+      c.onmouseup = e => { if (e.button === 0 && this.drag) { const d = this.drag, x = d.inv[d.i], t = inv[i]; if (d.inv !== inv && x && !(this.fits(inv, x.id) && (!t || t.id === x.id || this.fits(d.inv, t.id)))) this.refuse(); else if (moveWorn(d.inv, d.i, inv, i, worn) && (d.inv === worn || inv === worn)) this.snd.play('dress'); this.drag = null; this.learn(); this.redraw(); } };
     }));
   }
+  /** In eine Maschine passt nur, was sie verarbeitet; in ihr Fach für Fertiges legt nur sie selbst etwas. */
+  private fits(inv: Inv, id: ItemId) { const m = this.chest?.m; return !m || (inv !== m.out && (inv !== m.inv || accepts(m.type, id))); }
+  private refuse() { const m = this.chest!.m!; this.snd.play('no'); this.toast(takes(m.type) ? `Das passt nicht hinein: ${propDef(m.type).name}` : 'Hier kannst du nur etwas herausnehmen'); }
+  private send(from: Inv, i: number, to: Inv) { const x = from[i]; if (!x) return; if (!this.fits(to, x.id)) return this.refuse(); transfer(from, i, to); this.learn(); }
   private learn() { const s = this.game!.s; for (const x of s.inv) if (x && !s.known.includes(x.id)) s.known.push(x.id); }
   private redraw() { this.sig = ''; this.tip(null); this.refresh(); }
   private tip(h: string | null) { let t = document.getElementById('tip'); if (!h) { t?.remove(); return; } if (!t) { t = document.createElement('div'); t.id = 'tip'; document.body.append(t); } t.innerHTML = h; const e = window.event as MouseEvent | undefined; if (e?.clientX) { const z = zoom(); t.style.left = `${Math.min(innerWidth / z - 270, e.clientX / z + 18)}px`; t.style.top = `${Math.min(innerHeight / z - 90, e.clientY / z + 14)}px`; } }
@@ -162,8 +168,17 @@ export class UI {
     el.querySelectorAll<HTMLElement>('[data-r]').forEach(b => (b.onclick = e => { const r = RECIPES[+b.dataset.r!]; for (let i = 0; i < (e.shiftKey ? 10 : 1); i++) if (!g.craft(r)) break; this.redraw(); }));
   }
   private can(r: Recipe, st: Set<Station>) { const s = this.game!.s; return s.creative || (!lockedBy(s, `make:${r.out}`) && has(s.inv, r.cost) && (!r.at || st.has(r.at))); }
+  private drawMachine(el: HTMLElement, m: Prop, out: Inv) {
+    const s = this.game!.s, feed = takes(m.type), use = feed ? [...new Set(MACHINES[m.type]!.jobs.flatMap(j => costEntries(j.cost).map(([id]) => id)))] : [];
+    el.innerHTML = `<section class="wide two"><div><h2>Inventar</h2>${this.grid(s.inv, 'a')}<p class="hint">${feed ? 'Rechtsklick legt einen Stapel in die Maschine. Ziehen geht auch.' : 'Diese Maschine braucht kein Material.'}</p></div>
+      <div class="machine"><h2>${esc(propDef(m.type).name)}</h2><p class="state">${esc(this.game!.machineText(m).replace(/^./, x => x.toUpperCase()))}</p>${feed ? `<h3>Material</h3>${this.grid(m.inv!, 'b')}<p class="hint">Verarbeitet: ${use.map(id => item(id).name).join(', ')}</p>` : ''}
+      <h3>Fertig</h3>${this.grid(out, 'c')}<div class="row"><button data-all>Fertiges nehmen</button></div></div></section>`;
+    this.bindGrid(el, { a: s.inv, ...(feed ? { b: m.inv! } : {}), c: out } as Record<string, Inv>);
+    $('[data-all]', el).onclick = () => { out.forEach((_, i) => transfer(out, i, s.inv)); this.learn(); this.redraw(); };
+  }
   private drawChest(el: HTMLElement) {
-    const c = this.chest!; el.innerHTML = `<section class="wide two"><div><h2>Inventar</h2>${this.grid(this.game!.s.inv, 'a')}<p class="hint">Rechtsklick schickt einen Stapel auf die andere Seite.</p></div><div><h2>${esc(c.title)}</h2>${this.grid(c.inv, 'b')}<div class="row"><button data-all>Alles nehmen</button></div></div></section>`;
+    const c = this.chest!; if (c.m) return this.drawMachine(el, c.m, c.inv);
+    el.innerHTML = `<section class="wide two"><div><h2>Inventar</h2>${this.grid(this.game!.s.inv, 'a')}<p class="hint">Rechtsklick schickt einen Stapel auf die andere Seite.</p></div><div><h2>${esc(c.title)}</h2>${this.grid(c.inv, 'b')}<div class="row"><button data-all>Alles nehmen</button></div></div></section>`;
     this.bindGrid(el, { a: this.game!.s.inv, b: c.inv }); $('[data-all]', el).onclick = () => { c.inv.forEach((_, i) => transfer(c.inv, i, this.game!.s.inv)); this.learn(); this.redraw(); };
   }
   private drawBuild(el: HTMLElement) {
@@ -172,7 +187,7 @@ export class UI {
     const mats = (['wood', 'stone', 'brick', 'thatch', 'plaster', 'glass', 'obsidian'] as Mat[]); const matLock = (m: Mat) => !open(matBlueprint(m)) ? 'Du brauchst den passenden Bauplan' : lockedBy(s, `mat:${m}`) ? `Erst erforschen (F): ${lockedBy(s, `mat:${m}`)!.name}` : ''; if (matLock(this.mat)) this.mat = 'wood'; const todo = (r: { name: string } | null) => (r ? `Erst erforschen (F): ${r.name}` : '');
     const house = `<div class="tabs sub">${mats.map(m => `<button data-m="${m}" class="${m === this.mat ? 'on' : ''}" ${matLock(m) ? `disabled title="${matLock(m)}"` : ''}>${MAT_NAME[m]}</button>`).join('')}</div>
       <div class="scroll cards">${(Object.keys(PIECES) as PieceType[]).filter(t => PIECES[t].mats.includes(this.mat)).map(t => card(`p:${t}:${this.mat}`, `data-p="${t}"`, PIECES[t].name, pieceCost(t, this.mat), !lockedBy(s, `piece:${t}`), todo(lockedBy(s, `piece:${t}`)))).join('')}</div>`;
-    const props = `<div class="scroll">${(['Station', 'Möbel', 'Garten'] as const).map(gr => `<h3>${gr === 'Station' ? 'Stationen' : gr}</h3><div class="cards">${(Object.keys(PROPS) as PropType[]).filter(t => propDef(t).group === gr).map(t => { const d = propDef(t); return card(`o:${t}`, `data-o="${t}"`, d.name, d.cost, open(d.blueprint) && !lockedBy(s, `prop:${t}`), lockedBy(s, `prop:${t}`) ? todo(lockedBy(s, `prop:${t}`)) : d.blueprint === 10 ? 'Finde alle zehn Baupläne' : 'Bauplan noch nicht gefunden', d.desc); }).join('')}</div>`).join('')}</div>`;
+    const props = `<div class="scroll">${(['Station', 'Maschine', 'Möbel', 'Garten'] as const).map(gr => `<h3>${gr === 'Station' ? 'Stationen' : gr === 'Maschine' ? 'Maschinen' : gr}</h3><div class="cards">${(Object.keys(PROPS) as PropType[]).filter(t => propDef(t).group === gr).map(t => { const d = propDef(t); return card(`o:${t}`, `data-o="${t}"`, d.name, d.cost, open(d.blueprint) && !lockedBy(s, `prop:${t}`), lockedBy(s, `prop:${t}`) ? todo(lockedBy(s, `prop:${t}`)) : d.blueprint === 10 ? 'Finde alle zehn Baupläne' : 'Bauplan noch nicht gefunden', d.desc); }).join('')}</div>`).join('')}</div>`;
     const dyes = `<p class="hint">Wähle eine Farbe und klicke dann Bauteile oder Möbel an. Dunkle Balken behalten ihre Farbe.${s.creative ? '' : ` Du hast ${count(s.inv, 'dye')} Farbe, jedes Stück braucht eine.`}</p><div class="scroll swatches">${COLORS.map(([n, c], i) => `<button data-c="${i}"><i style="background:#${c.toString(16).padStart(6, '0')}"></i>${n}</button>`).join('')}<button data-c="-1"><i class="none"></i>Farbe entfernen</button></div>`;
     el.innerHTML = `<section class="wide"><header><h2>Bauen</h2><div class="tabs"><button data-t="house" class="${this.tab === 'house' ? 'on' : ''}">Gebäude</button><button data-t="props" class="${this.tab === 'props' ? 'on' : ''}">Einrichtung</button><button data-t="paint" class="${this.tab === 'paint' ? 'on' : ''}">Farbe</button></div><button data-v>Verschieben</button><button data-x>Abreißen</button></header>${this.tab === 'house' ? house : this.tab === 'props' ? props : dyes}</section>`;
     const pick = (t: Tool) => { this.game!.setTool(t); this.act.resume(); };
@@ -194,7 +209,7 @@ export class UI {
   private drawJournal(el: HTMLElement) {
     const s = this.game!.s, cur = current(s);
     el.innerHTML = `<section class="wide two"><div><h2>Reisetagebuch</h2><ul class="scroll goals">${GOALS.map(g => { const d = s.done.includes(g.id); return `<li class="${d ? 'done' : g === cur ? 'cur' : ''}"><b>${g.title}</b><span>${d ? 'Geschafft' : `${g.progress ? `${g.progress(s)}. ` : ''}${g.hint}`}</span></li>`; }).join('')}</ul></div>
-      <div><div class="tabs jt"><button data-j="plans" class="${this.jtab === 'plans' ? 'on' : ''}">Baupläne</button><button data-j="fish" class="${this.jtab === 'fish' ? 'on' : ''}">Fischbuch</button></div>${this.jtab === 'fish' ? `<ul class="scroll fishes">${FISH_IDS.map(id => { const b = s.fish[id]; return `<li class="${b ? '' : 'no'}">${this.icon(id)}<b>${b ? item(id).name : 'Noch nicht gefangen'}</b><span>${b ? `${b.n} gefangen, bis ${b.max} cm` : ''}</span><span>${fishDef(id).where}</span></li>`; }).join('')}</ul></div></section>` : `<ul class="scroll goals">${[...BLUEPRINTS.keys(), ...Object.keys(ISLAND_BLUEPRINTS).map(Number)].map(i => { const d = s.blueprints.includes(i); return `<li class="${d ? 'done' : ''}"><b>${d ? blueprintName(i) : 'Noch nicht gefunden'}</b>${i > 10 && !d ? '<span>Auf einer Nachbarinsel</span>' : ''}</li>`; }).join('')}</ul></div></section>`}`;
+      <div><div class="tabs jt"><button data-j="plans" class="${this.jtab === 'plans' ? 'on' : ''}">Baupläne</button><button data-j="fish" class="${this.jtab === 'fish' ? 'on' : ''}">Fischbuch</button></div>${this.jtab === 'fish' ? `<ul class="scroll fishes">${FISH_IDS.map(id => { const b = s.fish[id]; return `<li class="${b ? '' : 'no'}">${this.icon(id)}<b>${b ? item(id).name : 'Noch nicht gefangen'}</b><span>${b ? `${b.n} gefangen, bis ${b.max} cm` : ''}</span><span>${fishDef(id).where}</span></li>`; }).join('')}</ul></div></section>` : `<ul class="scroll goals">${[...BLUEPRINTS.keys(), ...Object.keys(ISLAND_BLUEPRINTS).map(Number)].map(i => { const d = s.blueprints.includes(i); return `<li class="${d ? 'done' : ''}"><b>${d ? blueprintName(i) : 'Noch nicht gefunden'}</b>${i > 10 && !d ? `<span>${i >= SUNK_BLUEPRINT ? 'In einem versunkenen Schiff' : 'Auf einer Nachbarinsel'}</span>` : ''}</li>`; }).join('')}</ul></div></section>`}`;
     el.querySelectorAll<HTMLElement>('[data-j]').forEach(b => (b.onclick = () => { this.jtab = b.dataset.j as 'fish'; this.draw(); }));
   }
   openTravel(p: Prop) { this.post = p; this.open('travel'); }
@@ -221,7 +236,7 @@ export class UI {
   }
   private drawPause(el: HTMLElement) {
     el.innerHTML = `<section class="small"><h2>Pause</h2><button class="main" data-a="go">Weiterspielen</button><button data-a="save">Speichern</button><button data-a="set">Einstellungen</button><button data-a="menu">Speichern und zum Hauptmenü</button><button data-a="quit">Speichern und beenden</button>
-      <dl><dt>WASD</dt><dd>laufen</dd><dt>Umschalt</dt><dd>rennen</dd><dt>Leertaste</dt><dd>springen</dd><dt>E</dt><dd>sammeln, benutzen</dd><dt>Linke Maustaste</dt><dd>abbauen, bauen</dd><dt>Rechte Maustaste</dt><dd>essen, Kleidung anziehen, Baumodus beenden</dd><dt>1 bis 8, Mausrad</dt><dd>Schnellleiste</dd><dt>R, Mausrad</dt><dd>Bauteil drehen</dd><dt>V</dt><dd>Einrichtung verschieben</dd><dt>C</dt><dd>Angeschautes kopieren</dd><dt>Z</dt><dd>Bauschritt zurücknehmen</dd><dt>Umschalt mit R</dt><dd>fein drehen</dd><dt>F</dt><dd>Forschungsbaum</dd><dt>Im Boot</dt><dd>W und S segeln, A und D steuern, E aussteigen</dd></dl></section>`;
+      <dl><dt>WASD</dt><dd>laufen</dd><dt>Umschalt</dt><dd>rennen</dd><dt>Leertaste</dt><dd>springen</dd><dt>E</dt><dd>sammeln, benutzen</dd><dt>Linke Maustaste</dt><dd>abbauen, bauen</dd><dt>Rechte Maustaste</dt><dd>essen, Kleidung anziehen, Baumodus beenden</dd><dt>1 bis 8, Mausrad</dt><dd>Schnellleiste</dd><dt>R, Mausrad</dt><dd>Bauteil drehen</dd><dt>V</dt><dd>Einrichtung verschieben</dd><dt>C</dt><dd>Angeschautes kopieren</dd><dt>Z</dt><dd>Bauschritt zurücknehmen</dd><dt>Umschalt mit R</dt><dd>fein drehen</dd><dt>F</dt><dd>Forschungsbaum</dd><dt>Beim Schwimmen</dt><dd>Umschalt taucht ab, Leertaste auf</dd><dt>Im Boot</dt><dd>W und S segeln, A und D steuern, E aussteigen</dd></dl></section>`;
     el.querySelectorAll<HTMLElement>('[data-a]').forEach(b => (b.onclick = () => { const a = b.dataset.a; if (a === 'go') this.act.resume(); else if (a === 'save') this.act.save(); else if (a === 'menu') this.act.toMenu(); else if (a === 'quit') this.act.quit(); else { this.back = 'pause'; this.open('settings'); } }));
   }
   private drawSettings(el: HTMLElement) {

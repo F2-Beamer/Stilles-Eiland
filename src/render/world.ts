@@ -3,7 +3,7 @@ import { Terrain, EXT, N, STEP, SNOW, type Biome, type PoiKind } from '../core/t
 import { CHUNK, NODES, nodeDef, type NodeField, type NodeType, type WNode } from '../core/nodes';
 import { nodeModel, poiModel, propModel, POI_CHEST } from '../core/parts';
 import { hash, rng } from '../core/noise';
-import { build, MATS, type Geos } from './geo';
+import { build, MATS, wind, type Geos } from './geo';
 import { nodeGeos, leafAtlas } from './trees';
 import { NOISE } from './surface';
 
@@ -237,16 +237,16 @@ function puffTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function groundShader(m: THREE.MeshLambertMaterial) {
-  m.customProgramCacheKey = () => 'boden2'; m.onBeforeCompile = s => {
+  m.customProgramCacheKey = () => 'boden3'; m.onBeforeCompile = s => { s.uniforms.uWave = wind;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; float gH=0.;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uWave; float gH=0.;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
       { float D=length(vViewPosition), near=1.-smoothstep(12.,60.,D), gr=smoothstep(1.95,2.5,diffuseColor.g/max(diffuseColor.b,.001)); float a=f3(vW*.07),b=f3(vW*.9),c=near>0.?f3(vW*11.):.5;
         vec3 g=diffuseColor.rgb*mix(.5,.6,smoothstep(20.,70.,D))*(.55+a*.55+b*.35)*(.72+c*.56); g=mix(g,g*vec3(1.35,1.08,.8),smoothstep(.5,.68,a)*.55);
-        vec3 o=diffuseColor.rgb*(.72+b*.3+c*.26); diffuseColor.rgb=mix(o,g,gr); float rip=sin(vW.x*3.2+vW.z*1.6+f3(vW*.5)*11.)*.5+.5; gH=near*mix(c*.03+rip*.012*step(abs(vW.y-1.2),1.2),c*.05,gr); }`)
+        vec3 o=diffuseColor.rgb*(.72+b*.3+c*.26); diffuseColor.rgb=mix(o,g,gr); float rip=sin(vW.x*3.2+vW.z*1.6+f3(vW*.5)*11.)*.5+.5; if(vW.y<-.3){ vec2 k=vW.xz*.85; float q=sin(k.x+sin(k.y*1.3+uWave*.9))+sin(k.y*1.1+sin(k.x*1.2-uWave*.7)); diffuseColor.rgb*=1.+1.1*pow(1.-abs(q)*.5,5.)*smoothstep(-17.,-1.,vW.y)*smoothstep(-.3,-1.,vW.y); } gH=near*mix(c*.03+rip*.012*step(abs(vW.y-1.2),1.2),c*.05,gr); }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(gH!=0.) normal=bumpN(normal,vViewPosition,gH);'); };
 }
 /** Radius ohne Gras rund um Orte mit festem Boden. */
-const CLEAR: Record<PoiKind, number> = { ruin: 0, circle: 2.6, tower: 4, camp: 0, shrine: 4.8, forge: 4.6, wreck: 0, igloo: 3.2, mushhouse: 3.2 };
+const CLEAR: Record<PoiKind, number> = { ruin: 0, circle: 2.6, tower: 4, camp: 0, shrine: 4.8, forge: 4.6, wreck: 0, sunken: 0, igloo: 3.2, mushhouse: 3.2 };
 const Y = new THREE.Vector3(0, 1, 0);
 function nodeMatrix(n: WNode): THREE.Matrix4 {
   return new THREE.Matrix4().compose(new THREE.Vector3(n.x, n.y - 0.03, n.z), new THREE.Quaternion().setFromAxisAngle(Y, n.yaw), new THREE.Vector3(n.s, n.s, n.s));

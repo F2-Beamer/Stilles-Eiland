@@ -9,6 +9,8 @@ export async function start(dir = mkdtempSync(path.join(tmpdir(), 'eiland-')), e
   const page = await app.firstWindow(), errors = [];
   page.on('console', m => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600)); }); page.on('pageerror', e => errors.push('FEHLER ' + e.stack));
   await page.waitForSelector('#menu.title', { timeout: 60000 });
+  // KLEIN=1: kleines Fenster, wenn die Grafikkarte gerade anderweitig rechnet. Die Prüfungen gehen nach der Uhr und brauchen flüssige Bilder.
+  if (process.env.KLEIN) { await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setBounds({ x: 40, y: 40, width: 1280, height: 760 }); }); await page.waitForTimeout(400); }
   return { app, page, errors, dir, shot: n => page.screenshot({ path: path.join(shots, n + '.png') }) };
 }
 export async function neu(page, seed = '4242', creative = false) {

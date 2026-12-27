@@ -5,7 +5,7 @@ export type Mat = 'wood' | 'stone' | 'brick' | 'thatch' | 'plaster' | 'glass' | 
 export const MAT_NAME: Record<Mat, string> = { wood: 'Holz', stone: 'Stein', brick: 'Ziegel', thatch: 'Reet', plaster: 'Lehmputz', glass: 'Glas', obsidian: 'Obsidian' };
 /** Farben zum Anstreichen; der gespeicherte Wert ist die Stelle in dieser Liste. */
 export const COLORS: [string, number][] = [['Weiß', 0xf7f3ea], ['Sonnengelb', 0xf2c14e], ['Orange', 0xe8873a], ['Ziegelrot', 0xc4452f], ['Rosa', 0xeb9bab], ['Flieder', 0xa98bd0], ['Himmelblau', 0x7db8dd], ['Meerblau', 0x2f6f9f], ['Türkis', 0x3fa7a0], ['Moosgrün', 0x6f9447], ['Hellgrau', 0xb9bdbb], ['Anthrazit', 0x454a50]];
-export type PieceType = 'foundation' | 'floor' | 'wall' | 'halfwall' | 'door' | 'window' | 'gable' | 'post' | 'fence' | 'stairs' | 'roof' | 'roofcorner' | 'roofinner' | 'roofridge' | 'roundwindow' | 'bigwindow' | 'arch' | 'railing' | 'trellis' | 'column';
+export type PieceType = 'foundation' | 'floor' | 'wall' | 'halfwall' | 'door' | 'window' | 'gable' | 'post' | 'fence' | 'stairs' | 'roof' | 'roofcorner' | 'roofinner' | 'roofridge' | 'roundwindow' | 'bigwindow' | 'arch' | 'railing' | 'trellis' | 'column' | 'doubledoor' | 'gate' | 'timber' | 'shutters' | 'gablewindow' | 'roofwindow' | 'chimney' | 'beam';
 type Kind = 'floor' | 'edge' | 'vol' | 'post';
 export interface PieceDef { name: string; kind: Kind; halves: number; mats: Mat[]; units: number }
 const SOLID: Mat[] = ['stone', 'brick', 'obsidian'], ROOFS: Mat[] = ['wood', 'thatch', 'stone', 'obsidian', 'glass'], HOLED: Mat[] = ['wood', ...SOLID, 'plaster'];
@@ -32,7 +32,17 @@ export const PIECES: Record<PieceType, PieceDef> = {
   railing: p('Geländer', 'edge', 1, 1),
   trellis: p('Rankgitter', 'edge', 2, 2, ['wood']),
   column: p('Runde Säule', 'post', 2, 2),
+  doubledoor: p('Wand mit Doppeltür', 'edge', 2, 5, HOLED),
+  gate: p('Gartentor', 'edge', 1, 2),
+  timber: p('Fachwerkwand', 'edge', 2, 3, ['wood', 'brick', 'plaster']),
+  shutters: p('Fenster mit Läden', 'edge', 2, 5, HOLED),
+  gablewindow: p('Giebel mit Fenster', 'edge', 1, 3, HOLED),
+  roofwindow: p('Dach mit Fenster', 'vol', 1, 3, ['wood', 'thatch', 'stone', 'obsidian']),
+  chimney: p('Schornstein', 'post', 2, 2, SOLID),
+  beam: p('Querbalken', 'edge', 1, 1),
 };
+/** Teile, die sich mit E bewegen lassen: Aufschrift im geschlossenen und im offenen Zustand. */
+export const OPENS: Partial<Record<PieceType, [string, string]>> = { door: ['Tür öffnen', 'Tür schließen'], doubledoor: ['Tür öffnen', 'Tür schließen'], gate: ['Tor öffnen', 'Tor schließen'], shutters: ['Läden schließen', 'Läden öffnen'] };
 export function pieceCost(t: PieceType, m: Mat): Cost {
   const u = PIECES[t].units;
   if (m === 'wood' || m === 'stone' || m === 'brick' || m === 'obsidian') return { [m]: u };
@@ -65,7 +75,9 @@ export function points(q: Spec): string[] {
   if (d.kind === 'edge') {
     const a = [gx, gz], b = rot % 2 ? [gx, gz + 1] : [gx + 1, gz];
     const base = [k(a[0], gy, a[1]), k(b[0], gy, b[1])];
-    if (q.type === 'gable') { const top = rot === 0 || rot === 3 ? b : a; return [...base, k(top[0], gy + 1, top[1])]; }
+    // Ein Querbalken trägt nur auf seiner eigenen Höhe.
+    if (q.type === 'beam') return base;
+    if (q.type === 'gable' || q.type === 'gablewindow') { const top = rot === 0 || rot === 3 ? b : a; return [...base, k(top[0], gy + 1, top[1])]; }
     return [...base, k(a[0], gy + d.halves, a[1]), k(b[0], gy + d.halves, b[1])];
   }
   return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x0, z0]) => {
